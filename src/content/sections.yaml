@@ -28,3 +28,7 @@
   title: "Windows User space: Fundamental"
   description: พื้นฐานก่อน Exploitation บน Windows ตั้งแต่ PE, DLL, Calling Convention ไปจนถึง Mitigation
   order: 80
+- id: windows/stack-based
+  title: "Windows User space: Stack-based"
+  description: Buffer overflow บน Windows ตั้งแต่เขียนทับ Return Address ไปจนถึงการ bypass mitigation
+  order: 90
