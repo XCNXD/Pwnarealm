@@ -32,3 +32,11 @@
   title: "Windows User space: Stack-based"
   description: Buffer overflow บน Windows ตั้งแต่เขียนทับ Return Address ไปจนถึงการ bypass mitigation
   order: 90
+- id: windows/format-string
+  title: "Windows User space: Format String"
+  description: ช่องโหว่ format string บน Windows ตั้งแต่ leak address ไปจนถึง %n ที่โดนปิดไว้
+  order: 100
+- id: windows/heap-based
+  title: "Windows User space: Heap-based"
+  description: NT Heap, LFH และ การโจมตี Heap บน Windows
+  order: 110

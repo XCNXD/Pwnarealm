@@ -3,7 +3,7 @@ title: ROP + VirtualProtect
 order: 40
 draft: true
 description: ใช้ ROP ปิด DEP ด้วยมือตัวเอง แล้วกลับไปรัน shellcode
-cover: /images/pwnbook/windows/stack-based/rop-virtualprotect/vp-calc.png
+cover: /images/pwnbook/windows/stack-based/rop-virtualprotect/cover.png
 downloads:
   - name: win-vp.zip
     url: /downloads/pwnbook/windows/win-vp.zip

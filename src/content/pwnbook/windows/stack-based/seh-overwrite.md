@@ -3,7 +3,7 @@ title: SEH Overwrite
 order: 50
 draft: true
 description: ไม่ต้องรอให้ function return ก็คุม eip ได้ ด้วยการเขียนทับ Exception Handler
-cover: /images/pwnbook/windows/stack-based/seh-overwrite/seh-calc.png
+cover: /images/pwnbook/windows/stack-based/seh-overwrite/cover.png
 downloads:
   - name: win-seh.zip
     url: /downloads/pwnbook/windows/win-seh.zip

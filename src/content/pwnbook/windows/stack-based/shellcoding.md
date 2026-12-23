@@ -3,7 +3,7 @@ title: Shellcoding
 order: 20
 draft: true
 description: เขียน shellcode บน Windows ในวันที่ syscall ตรง ๆ ไม่ได้
-cover: /images/pwnbook/windows/stack-based/shellcoding/sc-calc.png
+cover: /images/pwnbook/windows/stack-based/shellcoding/cover.png
 downloads:
   - name: win-shellcode.zip
     url: /downloads/pwnbook/windows/win-shellcode.zip
