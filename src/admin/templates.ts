@@ -1,7 +1,9 @@
 import {
+  ArrowDownToLine,
   Flag,
   FolderTree,
   KeyRound,
+  Layers,
   Lightbulb,
   ListChecks,
   Map as MapIcon,
@@ -11,6 +13,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   TextCursorInput,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -168,6 +171,27 @@ export const BLOCKS: BlockTemplate[] = [
       '└── exploit.py    # ไฟล์ที่เราเขียน #gold',
     ),
     select: '~/pwnable/',
+  },
+  {
+    label: 'Stack (ภาพนิ่ง)',
+    hint: 'memory layout บรรทัดละช่อง: address | ข้อมูล | หมายเหตุ',
+    icon: Layers,
+    text: fenced('stack title="คำอธิบาย"', 'rsp+0x00 | buff[32]', '...', '! rsp+0x28 | Return Address | เขียนทับตรงนี้'),
+    select: 'คำอธิบาย',
+  },
+  {
+    label: 'Flow',
+    hint: 'ขั้นตอนจากบนลงล่าง มีลูกศรคั่น --- คือเส้นแบ่ง',
+    icon: ArrowDownToLine,
+    text: fenced('flow', 'program.exe | printf()', 'kernel32.dll | WriteFile()', '--- syscall', 'Kernel | ntoskrnl.exe'),
+    select: 'program.exe | printf()',
+  },
+  {
+    label: 'Chain',
+    hint: 'กล่องที่ต่อกันด้วยลูกศร เช่น linked list',
+    icon: Workflow,
+    text: fenced('chain', 'head -> A { Next | Data } -> B { Next | Data } -> NULL'),
+    select: 'head',
   },
   {
     label: 'Tabs',

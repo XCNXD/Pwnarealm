@@ -17,7 +17,6 @@ import { figures } from './src/lib/markdown/figures.ts';
 import { hexValues } from './src/lib/markdown/hex.ts';
 import { glossary } from './src/lib/markdown/glossary.ts';
 import { blocks, checksecLine } from './src/lib/markdown/blocks.ts';
-import { diagrams } from './src/lib/markdown/diagrams.ts';
 import { headingAnchors } from './src/lib/markdown/headings.ts';
 import { accessible } from './src/lib/markdown/accessible.ts';
 import { dropBrokenCodeMeta } from './src/lib/markdown/code-meta.ts';
@@ -77,11 +76,11 @@ function lastModified() {
 let modified: Map<string, string> | undefined;
 
 // Order matters: `checksec:` lines are read before the glossary marks terms inside them, `blocks`
-// and `diagrams` replace fences before Expressive Code (appended by its integration) sees them, headingAnchors
+// replaces fences before Expressive Code (appended by its integration) sees them, headingAnchors
 // comes after the glossary so a marked term in a heading is already there, and externalLinks
 // runs after everything that writes a link (captions, glossary definitions, notes in blocks).
 const processor = satteri({
-  hastPlugins: [callouts, figures, hexValues, checksecLine, glossary, blocks, diagrams, headingAnchors, accessible, externalLinks],
+  hastPlugins: [callouts, figures, hexValues, checksecLine, glossary, blocks, headingAnchors, accessible, externalLinks],
 });
 // `options` is the one part of the processor that Astro keeps as it is and writes into that JSON.
 Object.assign(processor.options, { renderDigest });

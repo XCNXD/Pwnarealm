@@ -18,8 +18,6 @@ import {
   Heading2,
   Heading3,
   ImagePlus,
-  ArrowDownToLine,
-  Layers,
   Italic,
   Link as LinkIcon,
   List,
@@ -39,7 +37,6 @@ import {
   Table,
   Trash2,
   TriangleAlert,
-  Workflow,
   X,
 } from 'lucide-react';
 
@@ -1489,21 +1486,6 @@ function MarkdownEditor(props: {
       { icon: FileCode, title: 'Code block', run: () => block('```c\n\n```\n', 5) },
       { icon: MessageSquareWarning, title: 'กล่องข้อความ (Note/Tip/Warning)', run: () => block('> [!TIP]\n> ', 11) },
       { icon: MemoryStick, title: 'Memory แบบขยับได้ (stack / byte ทีละขั้น)', run: () => block(MEMORY_TEMPLATE, 17) },
-      {
-        icon: Layers,
-        title: 'Diagram: Stack / Memory layout (address | ข้อมูล | หมายเหตุ)',
-        run: () => block('```stack title="คำอธิบาย"\nrsp+0x00 | buff[32]\n...\n! rsp+0x28 | Return Address | เขียนทับตรงนี้\n```\n', 9),
-      },
-      {
-        icon: ArrowDownToLine,
-        title: 'Diagram: ขั้นตอนจากบนลงล่าง (ชื่อ | ข้อมูล | หมายเหตุ, --- = เส้นแบ่ง)',
-        run: () => block('```flow\nprogram.exe | printf()\nkernel32.dll | WriteFile()\n--- syscall\nKernel | ntoskrnl.exe\n```\n', 8),
-      },
-      {
-        icon: Workflow,
-        title: 'Diagram: กล่องต่อด้วยลูกศร (A -> ชื่อ { ช่อง | ช่อง } -> B)',
-        run: () => block('```chain\nhead -> A { Next | Data } -> B { Next | Data } -> NULL\n```\n', 9),
-      },
     ],
     [
       { icon: ImagePlus, title: 'อัปโหลดรูป (หรือ Ctrl+V / ลากมาวาง)', run: () => pickFiles('image/*', true, insertFiles) },

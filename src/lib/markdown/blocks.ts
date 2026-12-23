@@ -8,6 +8,7 @@ import { render as vmmap } from '../blocks/vmmap.ts';
 import { render as tree } from '../blocks/tree.ts';
 import { render as challenge } from '../blocks/challenge.ts';
 import { render as quiz } from '../blocks/quiz.ts';
+import { diagram } from '../blocks/diagram.ts';
 
 /**
  * A fenced block whose language names a teaching block is drawn at build time instead of
@@ -35,6 +36,9 @@ const BLOCKS: Record<string, (source: string, meta: Meta, page: Page) => Hast> =
   tree,
   challenge,
   quiz,
+  stack: diagram('stack'),
+  flow: diagram('flow'),
+  chain: diagram('chain'),
 };
 
 function memory(source: string): Hast {
