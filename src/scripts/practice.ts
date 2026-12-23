@@ -271,7 +271,10 @@ function resetProgress(button: Element) {
 /** Room, in px, kept between a definition and the edge of the screen, and between it and its word. */
 const EDGE = 8;
 const GAP = 6;
+/** How long, in ms, a definition stays once the pointer has left it: time to cross over to it, or to come back. */
+const LINGER = 250;
 let shown: HTMLElement | undefined;
+let closing: number | undefined;
 
 /**
  * A glossary definition sits under its word by CSS alone. That is clipped inside a table that
@@ -288,7 +291,7 @@ function place(term: HTMLElement) {
     term.style.setProperty('--gl-x', `${x}px`);
     term.style.setProperty('--gl-y', `${y}px`);
   };
-  // Opened once and left open: whether it is seen stays up to :hover and :focus-within.
+  // Opened once and left open: whether it is seen stays up to `data-open`.
   if (!tip.matches(':popover-open')) {
     tip.popover = 'manual';
     tip.showPopover();
@@ -337,26 +340,55 @@ if (!customElements.get('pwn-solve')) {
     if (input) void importProgress(input);
   });
 
-  for (const type of ['pointerover', 'focusin']) {
-    document.addEventListener(type, (event) => {
-      const term = (event.target as Element).closest<HTMLElement>('.gl');
-      if (!term) return;
-      delete term.dataset.closed;
-      shown = term;
-      place(term);
-    });
-  }
+  /**
+   * The definition is shown by `data-open`, which the pointer and the focus both set, rather
+   * than by :hover and :focus-within. Under those its link could not be reached. Placing the
+   * definition moves it for an instant, which was enough for :hover to lose the pointer; and
+   * between leaving the word and arriving at the link nothing has the focus, so :focus-within
+   * hid the link before it could take it. Now the word and the definition are one target: the
+   * pointer may cross from one to the other, and leaving both closes it a moment later.
+   */
+  const open = (event: Event) => {
+    const term = (event.target as Element).closest<HTMLElement>('.gl');
+    if (!term) return;
+    clearTimeout(closing);
+    if (shown && shown !== term) delete shown.dataset.open;
+    // Placed when it appears, not again for every move inside it.
+    const fresh = term !== shown || !('open' in term.dataset);
+    shown = term;
+    delete term.dataset.closed;
+    term.dataset.open = '';
+    if (fresh) place(term);
+  };
+  document.addEventListener('pointerover', open);
+  document.addEventListener('focusin', open);
+  document.addEventListener('pointerout', (event) => {
+    const term = (event.target as Element).closest<HTMLElement>('.gl');
+    if (!term || term.contains(event.relatedTarget as Node | null)) return;
+    clearTimeout(closing);
+    closing = window.setTimeout(() => {
+      // Still in use by the keyboard, or after a tap: that one closes when the focus leaves.
+      if (!term.matches(':focus-within')) delete term.dataset.open;
+    }, LINGER);
+  });
+  document.addEventListener('focusout', (event) => {
+    const term = (event.target as Element).closest<HTMLElement>('.gl');
+    // From the word to the link of its definition is not leaving; nor is it while the pointer is still there.
+    if (!term || term.contains(event.relatedTarget as Node | null) || term.matches(':hover')) return;
+    delete term.dataset.open;
+  });
   document.addEventListener(
     'scroll',
     () => {
-      if (shown?.matches(':hover, :focus-within')) place(shown);
+      if (shown && 'open' in shown.dataset) place(shown);
     },
     { capture: true, passive: true },
   );
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !shown?.matches(':hover, :focus-within')) return;
+    if (event.key !== 'Escape' || !shown || !('open' in shown.dataset)) return;
     // Hidden although the pointer may still be on it; it comes back on the next visit.
     shown.dataset.closed = '';
+    delete shown.dataset.open;
     if (shown.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   });
 }

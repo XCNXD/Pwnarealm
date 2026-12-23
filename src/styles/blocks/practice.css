@@ -426,7 +426,11 @@ pwn-progress:not(:defined) .pg-toggle {
   visibility: hidden;
 }
 
-/* Glossary terms. The definition is a child of the word, so :hover and :focus-within show it. */
+/*
+ * Glossary terms. The definition is a child of the word. practice.ts opens it (`data-open`)
+ * while the pointer or the focus is on either of them; :hover and :focus-within are for a
+ * page whose script has not run.
+ */
 .gl {
   border-radius: 0.2rem;
   text-decoration: underline dotted var(--primary);
@@ -460,7 +464,8 @@ pwn-progress:not(:defined) .pg-toggle {
   color: var(--text);
   cursor: auto;
 }
-.gl:is(:hover, :focus-within):not([data-closed]) > .gl-tip {
+.gl[data-open]:not([data-closed]) > .gl-tip,
+.gl:not([data-placed]):is(:hover, :focus-within) > .gl-tip {
   display: block;
 }
 /*
@@ -490,6 +495,26 @@ pwn-progress:not(:defined) .pg-toggle {
   color: var(--primary-strong);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+/* "อ่านต่อ": on a line of its own and as tall as a finger needs, not two words at the end of a sentence. */
+.gl-tip > .gl-more {
+  display: flex;
+  width: fit-content;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+  border-radius: 0.5rem;
+  background: var(--primary-soft);
+  padding: 0.15rem 0.7rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.gl-tip > .gl-more::after {
+  content: '→';
+}
+.gl-tip > .gl-more:is(:hover, :focus-visible) {
+  background: color-mix(in oklch, var(--primary) 30%, var(--card-bg));
 }
 /* [[name]] that glossary.yaml does not have: loud, so it is fixed before publishing. */
 .gl-unknown {

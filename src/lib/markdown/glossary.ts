@@ -178,7 +178,7 @@ function marker(glossary: Glossary, auto: boolean) {
         h('b', {}, term.term),
         ' ',
         inline(term.short),
-        term.link && [' ', h('a', { href: term.link }, 'อ่านต่อ')],
+        term.link && [' ', h('a', { href: term.link, className: ['gl-more'] }, 'อ่านต่อ')],
       ),
     );
   };
