@@ -1,7 +1,8 @@
 ---
 import BookOpen from '@lucide/astro/icons/book-open';
+import Check from '@lucide/astro/icons/check';
 import ChevronRight from '@lucide/astro/icons/chevron-right';
-import type { Section } from '../lib/content';
+import { exercisesOf, type Section } from '../lib/content';
 
 interface Props {
   sections: Section[];
@@ -20,20 +21,25 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
     </a>
   )
 }
-<div class="space-y-3">
+<!-- <pwn-progress> (src/scripts/practice.ts) fills in what this reader has read and solved. -->
+<pwn-progress class="space-y-3">
   {
     sections.map((section) => (
-      <details open={section.lessons.some((l) => l.id === current)}>
+      <details open={section.lessons.some((l) => l.id === current)} data-section>
         <summary class:list={['flex min-h-11 cursor-pointer items-center gap-2 text-sm leading-5 font-semibold text-ink', focusRing]}>
           <ChevronRight size={14} class="chevron shrink-0 text-muted transition-transform" />
           <span class="min-w-0 flex-1">{section.data.title}</span>
-          <span class="shrink-0 text-xs font-normal text-muted">{section.lessons.length} บท</span>
+          <span class="shrink-0 text-xs font-normal text-muted" data-section-count>{section.lessons.length} บท</span>
         </summary>
         <ol class="mt-1 space-y-0.5">
-          {section.lessons.map((l, i) => (
+          {section.lessons.map((l, i) => {
+            const exercises = exercisesOf(l);
+            return (
             <li>
               <a
                 href={`/pwnbook/${l.id}/`}
+                data-lesson={`/pwnbook/${l.id}/`}
+                data-exercises={exercises.join(' ')}
                 aria-current={l.id === current ? 'page' : undefined}
                 class:list={[
                   'relative grid min-h-11 grid-cols-[2ch_minmax(0,1fr)] items-baseline gap-2 rounded-md px-3 py-2 text-sm leading-[1.55] text-muted hover:bg-card hover:text-ink',
@@ -42,16 +48,26 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
                     'bg-primary-soft font-semibold !text-primary-strong before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary',
                 ]}
               >
-                <span class="font-mono text-xs tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                <span class="pg-num font-mono text-xs tabular-nums">
+                  <span class="pg-digits">{String(i + 1).padStart(2, '0')}</span>
+                  <Check size={14} class="pg-check" aria-hidden="true" />
+                  <span class="pg-read">อ่านแล้ว</span>
+                </span>
                 <span>
                   {l.data.title}
                   {l.data.draft && <span class="chip ml-1 !px-1.5 !text-[10px]">draft</span>}
+                  {exercises.length > 0 && (
+                    <span class="pg-exercises block">
+                      โจทย์ <span data-solved-count>0</span>/{exercises.length}
+                    </span>
+                  )}
                 </span>
               </a>
             </li>
-          ))}
+            );
+          })}
         </ol>
       </details>
     ))
   }
-</div>
+</pwn-progress>

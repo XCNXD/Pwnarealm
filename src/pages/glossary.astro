@@ -1,0 +1,91 @@
+---
+import { getCollection } from 'astro:content';
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import Base from '../layouts/Base.astro';
+import { inline, type Hast } from '../lib/blocks/shared';
+
+// The same entries src/lib/markdown/glossary.ts marks in articles; each has an anchor: /glossary/#canary
+const terms = (await getCollection('glossary')).sort((a, b) =>
+  a.data.term.localeCompare(b.data.term, 'th', { sensitivity: 'base' }),
+);
+const textOf = (node: Hast): string => node.value ?? (node.children ?? []).map(textOf).join('');
+const CODE = 'rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-primary-strong';
+---
+
+<Base title="อภิธานศัพท์" description="ศัพท์ที่ใช้ในบทเรียนของ PwnArEalm พร้อมความหมายสั้น ๆ">
+  <div class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
+    <h1 class="text-[2rem] leading-[1.25] font-bold sm:text-[2.5rem] sm:leading-[1.2]">อภิธานศัพท์</h1>
+    <p class="mt-2 text-muted">
+      ศัพท์ที่เจอในบทเรียน {terms.length} คำ ในบทเรียนชี้ที่คำที่มีเส้นประก็เห็นความหมายเดียวกันนี้
+    </p>
+    <label class="mt-5 block">
+      <span class="sr-only">กรองคำ</span>
+      <input
+        type="search"
+        data-glossary-filter
+        placeholder="พิมพ์เพื่อกรอง เช่น canary"
+        autocomplete="off"
+        class="h-11 w-full rounded-xl border border-line bg-card px-4 text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      />
+    </label>
+    <p class="mt-6 text-muted" data-glossary-empty hidden>ไม่มีคำที่ตรงกับที่พิมพ์</p>
+
+    <!--
+      Each term is a heading that carries the id: Pagefind lists the headings a search matched under
+      the page, so a hit names the term and links to /glossary/#canary. (A <dl> cannot hold headings.)
+      The text of an inline element is kept on the tag's own line: a line break inside <code> shows as padding.
+    -->
+    <div class="mt-6 space-y-3" data-pagefind-body data-pagefind-filter="ประเภท:อภิธานศัพท์">
+      {
+        terms.map(({ id, data }) => (
+          <section
+            class="card px-4 py-3 has-[:target]:border-primary sm:px-5"
+            data-glossary-term={[data.term, ...data.aliases, data.short].join(' ').toLowerCase()}
+          >
+            <div class="flex flex-wrap items-baseline gap-x-3">
+              <h2 id={id} class="scroll-mt-24 text-lg leading-8 font-semibold">
+                <a href={`#${id}`} class="hover:text-primary-strong">{data.term}</a>
+              </h2>
+              {data.aliases.length > 0 && <span class="text-sm text-muted">{data.aliases.join(' · ')}</span>}
+            </div>
+            <div class="mt-1 leading-7 [overflow-wrap:anywhere]">
+              {inline(data.short).map((node) =>
+                node.tagName === 'code' ? (
+                  <code class={CODE}>{textOf(node)}</code>
+                ) : node.tagName === 'a' ? (
+                  <a href={String(node.properties?.href)} class="text-primary-strong underline underline-offset-4">{textOf(node)}</a>
+                ) : (
+                  node.value
+                ),
+              )}
+              {data.link && (
+                <a
+                  href={data.link}
+                  data-pagefind-ignore
+                  class="mt-1 flex w-fit items-center gap-1 text-sm font-medium text-primary-strong underline-offset-4 hover:underline"
+                >
+                  อ่านบทเรียน <ArrowRight size={14} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </section>
+        ))
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  // Delegated, so it keeps working when the reader comes back to this page by client-side navigation.
+  document.addEventListener('input', (event) => {
+    const filter = (event.target as Element).closest<HTMLInputElement>('[data-glossary-filter]');
+    if (!filter) return;
+    const query = filter.value.trim().toLowerCase();
+    let matches = 0;
+    for (const term of document.querySelectorAll<HTMLElement>('[data-glossary-term]')) {
+      term.hidden = !term.dataset.glossaryTerm!.includes(query);
+      if (!term.hidden) matches++;
+    }
+    document.querySelector<HTMLElement>('[data-glossary-empty]')!.hidden = matches > 0;
+  });
+</script>

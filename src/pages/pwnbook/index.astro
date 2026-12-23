@@ -1,7 +1,9 @@
 ---
+import BookA from '@lucide/astro/icons/book-a';
+import Check from '@lucide/astro/icons/check';
 import ChevronRight from '@lucide/astro/icons/chevron-right';
 import Base from '../../layouts/Base.astro';
-import { getPwnbook, summaryOf } from '../../lib/content';
+import { exercisesOf, getPwnbook, summaryOf } from '../../lib/content';
 
 const sections = await getPwnbook();
 const total = sections.reduce((n, s) => n + s.lessons.length, 0);
@@ -9,39 +11,72 @@ const first = sections[0]?.lessons[0];
 ---
 
 <Base title="Pwnbook" description="แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน มีโจทย์ให้ลองทำ">
-  <div class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
+  <!-- <pwn-progress> (src/scripts/practice.ts) fills in what this reader has read and solved. -->
+  <pwn-progress class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
     <h1 class="text-[2rem] leading-[1.25] font-bold sm:text-[2.5rem] sm:leading-[1.2]">Pwnbook</h1>
-    <p class="mt-2 text-muted">แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน อ่านฟรี ลองทำได้ทุกบท</p>
+    <p class="mt-2 text-muted">แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน อ่านฟรี มีโจทย์ให้ลองทำ</p>
     <p class="mt-2 text-sm text-muted">{sections.length} หมวด · {total} บทเรียน</p>
-    {
-      first ? (
-        <a href={`/pwnbook/${first.id}/`} class="btn-primary mt-4 min-h-11">
-          เริ่มอ่านบทแรก
-        </a>
-      ) : (
-        <p class="mt-4">ยังไม่มีบทเรียน</p>
-      )
-    }
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+      {
+        // A returning reader gets "อ่านต่อ: …" here, pointing at the first lesson not read yet.
+        first ? (
+          <a href={`/pwnbook/${first.id}/`} class="btn-primary min-h-11 max-w-full text-left" data-resume="เริ่มอ่านบทแรก">
+            เริ่มอ่านบทแรก
+          </a>
+        ) : (
+          <p>ยังไม่มีบทเรียน</p>
+        )
+      }
+      <a href="/glossary/" class="btn-ghost min-h-11">
+        <BookA size={16} aria-hidden="true" /> อภิธานศัพท์
+      </a>
+    </div>
+
+    <!-- Stays hidden until this reader has progress to move or clear; /pwnbook/#progress shows it in a browser that has none yet. -->
+    <details id="progress" class="mt-2 text-sm" data-progress-tools hidden>
+      <summary
+        class="inline-flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <ChevronRight size={14} class="chevron shrink-0 transition-transform" aria-hidden="true" /> ความคืบหน้า
+      </summary>
+      <div class="card p-4">
+        <p class="text-muted">
+          เก็บไว้ในเบราว์เซอร์นี้เท่านั้น จะย้ายไปเบราว์เซอร์อื่น ให้ส่งออกเป็นไฟล์ แล้วเปิด
+          <code class="font-mono text-primary-strong">/pwnbook/#progress</code> ที่นั่นเพื่อนำเข้า
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button type="button" class="btn-ghost min-h-11 border border-line" data-progress="export">ส่งออกเป็นไฟล์</button>
+          <button type="button" class="btn-ghost min-h-11 border border-line" data-progress="import">นำเข้าจากไฟล์</button>
+          <button type="button" class="btn-ghost min-h-11 border border-line" data-progress="reset">ล้างความคืบหน้า</button>
+          <input type="file" accept="application/json,.json" data-progress-file hidden />
+        </div>
+        <p class="mt-2 min-h-5 text-muted" role="status" data-progress-status></p>
+      </div>
+    </details>
 
     <div class="mt-8 space-y-5">
       {
         sections.map((section, si) => (
-          <section id={`section-${section.id}`} class="card scroll-mt-24 overflow-hidden">
+          <section id={`section-${section.id}`} class="card scroll-mt-24 overflow-hidden" data-section>
             <header class="px-4 pt-5 pb-4 sm:px-6">
               <p class="text-[13px] leading-5 text-muted">หมวด {si + 1}</p>
               <div class="flex items-baseline justify-between gap-4">
                 <h2 class="text-xl leading-8 font-semibold">{section.data.title}</h2>
-                <span class="shrink-0 text-sm text-muted">{section.lessons.length} บท</span>
+                <span class="shrink-0 text-sm text-muted" data-section-count>{section.lessons.length} บท</span>
               </div>
               {section.data.description && <p class="mt-1 text-[15px] leading-6 text-muted">{section.data.description}</p>}
             </header>
             <ol>
               {section.lessons.map((l, i) => {
                 const { description, image } = summaryOf(l);
+                const exercises = exercisesOf(l);
                 return (
                 <li>
                   <a
                     href={`/pwnbook/${l.id}/`}
+                    data-lesson={`/pwnbook/${l.id}/`}
+                    data-title={l.data.title}
+                    data-exercises={exercises.join(' ')}
                     class="group relative grid min-h-16 grid-cols-[2.5ch_minmax(0,1fr)_1rem] items-center gap-3 overflow-hidden border-t border-line px-4 py-3 transition hover:bg-primary-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6"
                   >
                     {
@@ -61,11 +96,20 @@ const first = sections[0]?.lessons[0];
                         </span>
                       )
                     }
-                    <span class="font-mono text-sm text-muted tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                    <span class="pg-num font-mono text-sm text-muted tabular-nums">
+                      <span class="pg-digits">{String(i + 1).padStart(2, '0')}</span>
+                      <Check size={16} class="pg-check" aria-hidden="true" />
+                      <span class="pg-read">อ่านแล้ว</span>
+                    </span>
                     <span class:list={['relative min-w-0', image && 'sm:pr-40']}>
                       <span class="block leading-6 font-semibold">
                         {l.data.title}
                         {l.data.draft && <span class="chip ml-1">draft</span>}
+                        {exercises.length > 0 && (
+                          <span class="pg-exercises ml-2">
+                            โจทย์ <span data-solved-count>0</span>/{exercises.length}
+                          </span>
+                        )}
                       </span>
                       {description && <span class="line-clamp-2 text-sm leading-[22px] text-muted">{description}</span>}
                     </span>
@@ -83,5 +127,5 @@ const first = sections[0]?.lessons[0];
         ))
       }
     </div>
-  </div>
+  </pwn-progress>
 </Base>

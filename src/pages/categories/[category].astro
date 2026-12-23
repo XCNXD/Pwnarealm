@@ -2,15 +2,10 @@
 import Base from '../../layouts/Base.astro';
 import WithSidebar from '../../components/WithSidebar.astro';
 import Timeline from '../../components/Timeline.astro';
-import { getPosts, slugify, type Post } from '../../lib/content';
+import { categoriesOf, getPosts, type Post } from '../../lib/content';
 
 export async function getStaticPaths() {
-  const posts = await getPosts();
-  const names = new Set(posts.map((p) => p.data.category));
-  return [...names].map((name) => ({
-    params: { category: slugify(name) },
-    props: { name, posts: posts.filter((p) => p.data.category === name) },
-  }));
+  return categoriesOf(await getPosts()).map(({ slug, name, posts }) => ({ params: { category: slug }, props: { name, posts } }));
 }
 const { name, posts } = Astro.props as { name: string; posts: Post[] };
 ---

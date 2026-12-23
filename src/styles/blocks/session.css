@@ -1,0 +1,230 @@
+/* ---------------------------------------------------------------------------
+ * ```gdb / ```console sessions (src/lib/blocks/session.ts).
+ * ------------------------------------------------------------------------ */
+.ss-body {
+  /* The same inset as the title bar, which narrows with the card. */
+  --ss-pad: 1rem;
+  padding-block: 0.5rem;
+}
+@container (max-width: 34rem) {
+  .ss-body {
+    --ss-pad: 0.75rem;
+  }
+}
+
+/* Notes from the author, in the reading font between the monospace. */
+.ss-note {
+  margin: 0.375rem var(--ss-pad);
+  border-inline-start: 2px solid var(--card-border);
+  padding-inline-start: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* A command: what the reader types. Long ones wrap instead of hiding behind a scrollbar. */
+.ss-cmd {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-block: 0.125rem;
+  box-shadow: inset 2px 0 0 var(--primary);
+  background: color-mix(in oklch, var(--primary) 9%, transparent);
+  padding: 0.3rem var(--ss-pad);
+  font: 600 0.8125rem/1.6 var(--font-mono);
+  color: var(--text);
+}
+.ss-rows {
+  flex: 1;
+  min-width: 0;
+}
+.ss-row {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  tab-size: 8;
+}
+.ss-prompt {
+  font-weight: 500;
+  color: var(--primary-strong);
+  /* Selecting a whole session must give commands that can be pasted. */
+  user-select: none;
+}
+/* Smaller than a bar button, so a one-line command stays one line high. */
+.ss-cmd .blk-btn {
+  height: 1.5rem;
+  margin-block: -0.1rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.ss-cmd:hover .blk-btn,
+.ss-cmd:focus-within .blk-btn {
+  opacity: 1;
+}
+/* Nothing hovers on a touch screen. */
+@media (hover: none) {
+  .ss-cmd .blk-btn {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-cmd .blk-btn {
+    transition: none;
+  }
+}
+
+/* Output. One grid column as wide as the longest line, so highlights reach the end while scrolling. */
+.ss-out {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
+  padding-block: 0.375rem;
+  font: 0.8125rem/1.55 var(--font-mono);
+  white-space: pre;
+  tab-size: 8;
+  color: var(--text-muted);
+}
+.ss-line {
+  /* An empty line still takes its row. */
+  min-height: 1.55em;
+  padding-inline: var(--ss-pad);
+}
+.ss-now {
+  background: color-mix(in oklch, var(--primary) 13%, transparent);
+  font-weight: 600;
+  color: var(--text);
+}
+.ss-hl {
+  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in oklch, var(--primary) 20%, transparent);
+  color: var(--text);
+}
+.ss-mark {
+  border-radius: 0.2rem;
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 60%, transparent);
+  background: color-mix(in oklch, var(--primary) 32%, transparent);
+  color: var(--text);
+}
+.ss-mark > span {
+  color: inherit;
+}
+
+/* pwndbg's palette, in the inks that stay readable on a card and on a highlighted line. */
+.ss-address[data-into='stack'] { color: var(--blk-gold-ink); }
+.ss-address[data-into='heap'] { color: var(--blk-blue-ink); }
+.ss-address[data-into='code'] { color: var(--blk-red-ink); }
+.ss-address[data-into='lib'] { color: var(--blk-violet-ink); }
+.ss-symbol {
+  color: var(--text);
+}
+.ss-string {
+  color: var(--blk-green-ink);
+}
+.ss-register {
+  font-weight: 700;
+  color: var(--text);
+}
+.ss-here {
+  color: var(--blk-gold-ink);
+}
+
+/* pwndbg / gef context sections and the folded tail of a long listing. */
+.ss-sec > summary,
+.ss-more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ss-sec > summary::-webkit-details-marker,
+.ss-more > summary::-webkit-details-marker {
+  display: none;
+}
+.ss-sec > summary::before,
+.ss-more > summary > span::before {
+  display: inline-block;
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-end: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  content: '';
+  transform: translateY(-0.15em) rotate(-45deg);
+  transition: transform 0.15s;
+}
+.ss-sec[open] > summary::before,
+.ss-more[open] > summary > span::before {
+  transform: translateY(-0.25em) rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-sec > summary::before,
+  .ss-more > summary > span::before {
+    transition: none;
+  }
+}
+.ss-sec > summary:focus-visible,
+.ss-more > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.ss-sec {
+  border-top: 1px solid var(--card-border);
+}
+.ss-sec:not(:has(+ .ss-sec)) {
+  border-bottom: 1px solid var(--card-border);
+}
+.ss-sec > summary {
+  display: flex;
+  align-items: center;
+  background: color-mix(in oklch, var(--card-bg) 70%, var(--page-bg));
+  padding: 0.3rem var(--ss-pad);
+  font: 700 0.75rem/1.5 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.ss-sec > summary:hover {
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+}
+.ss-sec-rest {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: pre;
+  color: var(--text-muted);
+}
+
+.ss-more > summary {
+  padding-block: 0.2rem;
+  font: 600 0.8125rem/1.5 var(--font-sans);
+  white-space: nowrap;
+  color: var(--primary-strong);
+}
+/* The label stays in view while the listing is scrolled sideways. */
+.ss-more > summary > span {
+  position: sticky;
+  left: var(--ss-pad);
+  display: inline-block;
+  margin-inline: var(--ss-pad);
+}
+.ss-more[open] > summary {
+  color: var(--text-muted);
+}
+
+/* On paper a line too long for the card wraps instead of scrolling. */
+@media print {
+  .ss-out {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}

@@ -21,11 +21,14 @@ import {
   Italic,
   Link as LinkIcon,
   List,
+  ListChecks,
   ListOrdered,
   Loader2,
+  MemoryStick,
   MessageSquareWarning,
   Minus,
   Newspaper,
+  PanelLeft,
   Plus,
   Quote,
   Rocket,
@@ -37,12 +40,18 @@ import {
   X,
 } from 'lucide-react';
 
+import { convertDump } from '../lib/dump';
 import { excerpt, firstImage } from '../lib/summary';
 import { site } from '../site.config';
+import { BlockMenu } from './BlockMenu';
 import { MediaPanel, SectionsPanel, SettingsPanel } from './Panels';
+import { ProblemsPanel, PublishDialog } from './Publish';
+import { MEMORY_TEMPLATE, type BlockTemplate } from './templates';
 import { MediaPicker, UploadDialog, type Uploaded, type UploadRequest } from './Uploads';
 import {
   api,
+  ApiError,
+  errorText,
   Field,
   inputCls,
   json,
@@ -51,22 +60,38 @@ import {
   pickFiles,
   str,
   toSlug,
+  useSaveShortcut,
+  warnText,
   type EntryRef,
   type Frontmatter,
-  type GitChange,
+  type GitState,
   type Kind,
   type ListedEntry,
+  type LoadedEntry,
+  type Notify,
   type OpenEntry,
+  type OpenProblem,
+  type Problem,
   type SectionDef,
 } from './shared';
 
-type Tab = 'content' | 'sections' | 'media' | 'settings';
+type Tab = 'content' | 'sections' | 'media' | 'problems' | 'settings';
 const TABS = [
   ['content', PenLine, 'เนื้อหา'],
   ['sections', FolderTree, 'Sections'],
   ['media', Images, 'ไฟล์/รูป'],
+  ['problems', ListChecks, 'ตรวจทั้งเว็บ'],
   ['settings', SlidersHorizontal, 'ตั้งค่าเว็บ'],
 ] as const;
+
+/** POST /move: where the file went, and which other entries link to its old URL. */
+interface Moved extends EntryRef {
+  /** Entries that still link to the old URL. */
+  inbound: string[];
+  /** Entries whose links the server already pointed at the new URL. */
+  rewritten: string[];
+}
+type MovePatch = { slug?: string; section?: string };
 
 const sectionOf = (id: string) => id.slice(0, id.lastIndexOf('/'));
 /** Same order the site uses: hand-ordered posts by `order`, unordered ones above them by date. */
@@ -80,6 +105,14 @@ function cleanFrontmatter(fm: Frontmatter): Frontmatter {
   for (const [k, v] of Object.entries(fm)) {
     if (k !== 'title' && (v === '' || v === undefined || v === null)) continue;
     if (Array.isArray(v) && v.length === 0 && k !== 'tags') continue;
+    if (k === 'author') {
+      // `author: Name` in a file written by hand is the same as `{ name: Name }`, and stays the short way without a link.
+      const a = typeof v === 'string' ? { name: v } : (v as { name?: string; url?: string });
+      const name = a?.name?.trim();
+      if (!name) continue;
+      out[k] = a.url?.trim() ? { name, url: a.url.trim() } : name;
+      continue;
+    }
     if (k === 'credit') {
       const c = v as { title?: string; url?: string; author?: string };
       if (!c?.title || !c?.url) continue;
@@ -91,6 +124,26 @@ function cleanFrontmatter(fm: Frontmatter): Frontmatter {
   return out;
 }
 
+/** A date from frontmatter with a one-click "today", so stamping an update is not a typing job. */
+function DateField(props: { label: string; name: string; error?: string; value: unknown; onChange: (day: string) => void }) {
+  const { label, name, error, value, onChange } = props;
+  const today = () => {
+    const now = new Date();
+    // Local calendar date; toISOString() would give yesterday in UTC+7 mornings.
+    onChange(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
+  };
+  return (
+    <Field label={label} name={name} error={error}>
+      <div className="flex gap-2">
+        <input type="date" className={inputCls} value={str(value).slice(0, 10)} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="btn-ghost shrink-0 border border-line !py-1" onClick={today}>
+          วันนี้
+        </button>
+      </div>
+    </Field>
+  );
+}
+
 /** A link or image in the open entry that will not work once published (POST /check). */
 interface LinkIssue {
   index: number;
@@ -99,7 +152,9 @@ interface LinkIssue {
   target: string;
   message: string;
 }
-type RequestUpload = (files: File[]) => Promise<Uploaded[]>;
+
+/** `exact` is for challenge files and attachments, which must go up byte for byte. */
+type RequestUpload = (files: File[], exact?: boolean) => Promise<Uploaded[]>;
 type PickImage = (then: (url: string) => void) => void;
 
 /* ----------------------------------------------------------------------------
@@ -116,46 +171,69 @@ export default function AdminApp() {
   const [entries, setEntries] = useState<ListedEntry[]>([]);
   const [sections, setSections] = useState<SectionDef[]>([]);
   const [current, setCurrent] = useState<OpenEntry | null>(null);
+  // Counts the times the editor was handed text from disk; each one starts the textarea over with a clean undo history.
+  const [loads, setLoads] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [autosave, setAutosave] = useState(() => localStorage.getItem('admin:autosave') !== 'off');
   const [showPreview, setShowPreview] = useState(() => localStorage.getItem('admin:preview') !== 'off');
   const [showMeta, setShowMeta] = useState(true);
+  // A phone shows the list or the editor, never both.
+  const [showList, setShowList] = useState(true);
   const [dialog, setDialog] = useState<'new' | 'publish' | null>(null);
-  const [changes, setChanges] = useState<GitChange[]>([]);
+  const [git, setGit] = useState<GitState | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [filter, setFilter] = useState('');
   const [tab, setTab] = useState<Tab>('content');
+  const [sectionsDirty, setSectionsDirty] = useState(false);
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const [newKind, setNewKind] = useState<{ kind: Kind; section?: string }>({ kind: 'post' });
   const [moving, setMoving] = useState(false);
   const [uploading, setUploading] = useState<UploadRequest | null>(null);
   const [picking, setPicking] = useState<((url: string) => void) | null>(null);
   const [issues, setIssues] = useState<LinkIssue[]>([]);
+  // What the last save (or the whole-site check) reported for the open entry.
+  const [problems, setProblems] = useState<Problem[]>([]);
   const [showIssues, setShowIssues] = useState(false);
+  // The file changed on disk under the open entry; saving waits until the author picks a side.
+  const [conflict, setConflict] = useState<{ shown: boolean } | null>(null);
+  const [focus, setFocus] = useState<Problem | null>(null);
   const latest = useRef(current);
   latest.current = current;
+  // The rev each file had when the editor last read or wrote it. The server refuses a write that quotes an older one.
+  const revs = useRef(new Map<string, string>());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const waitingSave = useRef<Promise<boolean> | null>(null);
+  const toastTimer = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const live = useRef<{ url: string; title: string; html: string } | null>(null);
   const scroll = useRef({ url: '', y: 0 });
 
+  const isRaw = current?.raw !== undefined;
+  /** What the textarea holds: the body, or the whole file while its frontmatter is broken. */
+  const text = current ? (current.raw ?? current.body) : '';
+
   const notify = useCallback((text: string, error = false) => {
+    // An older toast's timer must not hide this one early.
+    clearTimeout(toastTimer.current);
     setToast({ text, error });
-    setTimeout(() => setToast(null), error ? 6000 : 2500);
+    toastTimer.current = window.setTimeout(() => setToast(null), error ? 6000 : 2500);
   }, []);
 
   const refreshList = useCallback(async () => {
     const data = await api<{ entries: ListedEntry[]; sections: SectionDef[] }>('/entries');
-    setEntries(data.entries);
+    setEntries(data.entries.map((e) => ({ ...e, frontmatter: e.frontmatter ?? {} })));
     setSections(data.sections);
   }, []);
 
-  const refreshGit = useCallback(async () => {
+  /** `fetch` asks the remote first, so `behind` is current; without it the call never touches the network. */
+  const refreshGit = useCallback(async (fetch?: boolean) => {
     try {
-      setChanges((await api<{ changes: GitChange[] }>('/git')).changes);
+      setGit(await api<GitState>(fetch === true ? '/git?fetch=1' : '/git'));
     } catch {
-      setChanges([]);
+      setGit(null);
     }
   }, []);
 
@@ -167,19 +245,94 @@ export default function AdminApp() {
   useEffect(() => localStorage.setItem('admin:autosave', autosave ? 'on' : 'off'), [autosave]);
   useEffect(() => localStorage.setItem('admin:preview', showPreview ? 'on' : 'off'), [showPreview]);
 
-  const open = useCallback(
-    async (path: string) => {
-      if (dirty && !confirm('ยังไม่ได้บันทึก จะเปิดเรื่องอื่นเลยไหม?')) return;
+  /** Run file operations one at a time: a save, a reorder and a move of the same file must never overlap. */
+  const exclusive = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(fn);
+    queue.current = run.catch(() => {});
+    return run;
+  }, []);
+
+  /** Write the open entry as it is right now. False when it did not reach the disk. */
+  const write = useCallback(
+    async (force: boolean) => {
+      const entry = latest.current;
+      if (!entry) return true;
+      setSaving(true);
       try {
-        setCurrent(await api<OpenEntry>(`/entry?path=${encodeURIComponent(path)}`));
-        setDirty(false);
-        setSavedAt(null);
-        history.replaceState(null, '', `?path=${encodeURIComponent(path)}`);
+        const content = entry.raw !== undefined ? { raw: entry.raw } : { frontmatter: cleanFrontmatter(entry.frontmatter), body: entry.body };
+        const saved = await api<{ rev: string; savedAt: number; problems?: Problem[] }>(
+          '/entry',
+          json('PUT', { path: entry.path, ...content, rev: revs.current.get(entry.path), ...(force && { force }) }),
+        );
+        revs.current.set(entry.path, saved.rev);
+        if (latest.current?.path === entry.path) {
+          setProblems(saved.problems ?? []);
+          setSavedAt(saved.savedAt);
+          setConflict(null);
+          // Keystrokes that landed while the request was in flight still need saving.
+          if (latest.current === entry) setDirty(false);
+        }
+        refreshList().catch(() => {});
+        refreshGit();
+        return true;
       } catch (e) {
-        notify((e as Error).message, true);
+        if (!(e instanceof ApiError) || e.code !== 'changed') notify((e as Error).message, true);
+        else if (latest.current?.path === entry.path) setConflict({ shown: true });
+        return false;
+      } finally {
+        setSaving(false);
       }
     },
-    [dirty, notify],
+    [notify, refreshList, refreshGit],
+  );
+
+  /** Save the open entry. At most one save waits behind the one in flight, and it reads the newest text when its turn comes. */
+  const save = useCallback(() => {
+    waitingSave.current ??= exclusive(() => {
+      waitingSave.current = null;
+      return write(false);
+    });
+    return waitingSave.current;
+  }, [exclusive, write]);
+
+  /** Put an entry on screen as it is on disk. */
+  const show = useCallback((loaded: LoadedEntry) => {
+    const { rev, ...entry } = loaded;
+    revs.current.set(entry.path, rev);
+    setCurrent({ ...entry, frontmatter: entry.frontmatter ?? {}, body: entry.body ?? '' });
+    setLoads((n) => n + 1);
+    setDirty(false);
+    setSavedAt(null);
+    setProblems([]);
+    setConflict(null);
+    setShowIssues(false);
+    history.replaceState(null, '', `?path=${encodeURIComponent(entry.path)}`);
+  }, []);
+
+  const read = useCallback(
+    (path: string) => exclusive(() => api<LoadedEntry>(`/entry?path=${encodeURIComponent(path)}`)),
+    [exclusive],
+  );
+
+  /** Open an entry. False when the author kept the current one or it could not be read. */
+  const open = useCallback(
+    async (path: string) => {
+      if (dirty) {
+        // With autosave on, the text would have been written a second later anyway. Otherwise the author decides.
+        const before = latest.current;
+        const saved = autosave && !conflict && (await save()) && latest.current === before;
+        if (!saved && !confirm('ยังไม่ได้บันทึก จะเปิดเรื่องอื่นเลยไหม?')) return false;
+      }
+      try {
+        show(await read(path));
+        setShowList(false);
+        return true;
+      } catch (e) {
+        notify((e as Error).message, true);
+        return false;
+      }
+    },
+    [dirty, autosave, conflict, save, show, read, notify],
   );
 
   // Reopen the last entry after a page reload.
@@ -188,26 +341,6 @@ export default function AdminApp() {
     if (path) open(path);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const save = useCallback(async () => {
-    if (!current) return;
-    setSaving(true);
-    try {
-      const { savedAt } = await api<{ savedAt: number }>(
-        '/entry',
-        json('PUT', { path: current.path, frontmatter: cleanFrontmatter(current.frontmatter), body: current.body }),
-      );
-      // Keystrokes that landed while the request was in flight still need saving.
-      if (latest.current === current) setDirty(false);
-      setSavedAt(savedAt);
-      refreshList();
-      refreshGit();
-    } catch (e) {
-      notify((e as Error).message, true);
-    } finally {
-      setSaving(false);
-    }
-  }, [current, notify, refreshList, refreshGit]);
 
   // Put the last live render into the preview page, if it still shows the entry it was made for.
   const paint = useCallback(() => {
@@ -227,7 +360,7 @@ export default function AdminApp() {
   const previewBody = current?.body;
   const previewFrontmatter = current?.frontmatter;
   useEffect(() => {
-    if (!dirty || !showPreview || !previewUrl) return;
+    if (!dirty || !showPreview || !previewUrl || isRaw) return;
     const abort = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -245,7 +378,7 @@ export default function AdminApp() {
       clearTimeout(t);
       abort.abort();
     };
-  }, [dirty, showPreview, previewUrl, previewPath, previewBody, previewFrontmatter, paint]);
+  }, [dirty, showPreview, previewUrl, previewPath, previewBody, previewFrontmatter, isRaw, paint]);
 
   // The dev server reloads the preview after each save; keep its place and any newer unsaved text.
   const onPreviewLoad = () => {
@@ -259,7 +392,7 @@ export default function AdminApp() {
 
   // Broken links and missing images, rechecked a moment after typing stops.
   const checkedPath = current?.path;
-  const checkedBody = current?.body;
+  const checkedBody = current ? text : undefined;
   useEffect(() => {
     if (checkedBody === undefined) return setIssues([]);
     const abort = new AbortController();
@@ -275,50 +408,69 @@ export default function AdminApp() {
     };
   }, [checkedPath, checkedBody]);
 
-  const jumpTo = (issue: LinkIssue) => {
+  const jumpTo = (index: number, length: number) => {
     const ta = textarea.current;
     if (!ta) return;
-    setShowIssues(false);
     ta.focus();
-    ta.setSelectionRange(issue.index, issue.index + issue.length);
-    // Selecting does not scroll a textarea. Lay the text before the issue out in a copy of
+    ta.setSelectionRange(index, index + length);
+    // Selecting does not scroll a textarea. Lay the text before the spot out in a copy of
     // the textarea's box to learn how far down it sits (long Thai lines wrap, so counting lines is off).
     const mirror = document.createElement('div');
     const style = getComputedStyle(ta);
     mirror.style.cssText = `position:absolute;visibility:hidden;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:break-word;width:${ta.clientWidth}px;font:${style.font};padding:${style.padding};`;
-    mirror.textContent = ta.value.slice(0, issue.index);
+    mirror.textContent = ta.value.slice(0, index);
     document.body.append(mirror);
     ta.scrollTop = mirror.offsetHeight - ta.clientHeight / 3;
     mirror.remove();
   };
 
+  /** Go to where a problem was reported: its line in the text, or its field in the form. */
+  const reveal = (problem: Problem) => {
+    setShowIssues(false);
+    if (problem.field) setShowMeta(true);
+    // A fresh object each time, so asking for the same spot twice goes there twice.
+    setFocus({ ...problem });
+  };
+  // Runs once the entry (and the form, if it was closed) is on screen.
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.line !== undefined) {
+      const value = textarea.current?.value ?? '';
+      let index = 0;
+      for (let line = 1; line < focus.line; line++) {
+        const next = value.indexOf('\n', index);
+        if (next === -1) break;
+        index = next + 1;
+      }
+      const end = value.indexOf('\n', index);
+      jumpTo(index, (end === -1 ? value.length : end) - index);
+    } else if (focus.field) {
+      document.querySelector<HTMLElement>(`[data-field="${focus.field.split('.')[0]}"] :is(input, select, summary)`)?.focus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
   // Autosave 1s after the last keystroke.
   useEffect(() => {
-    if (!autosave || !dirty) return;
+    if (!autosave || !dirty || conflict) return;
     const t = setTimeout(save, 1000);
     return () => clearTimeout(t);
-  }, [autosave, dirty, save]);
+  }, [autosave, dirty, conflict, current, save]);
 
+  const unsaved = [dirty && 'เรื่องที่เปิดอยู่', sectionsDirty && 'Sections', settingsDirty && 'ตั้งค่าเว็บ'].filter(Boolean).join(', ');
+  // The Sections and settings tabs answer Ctrl+S themselves; everywhere else it must at least not open the browser's dialog.
+  useSaveShortcut(tab !== 'sections' && tab !== 'settings', () => {
+    if (tab === 'content') save();
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        save();
-      }
-    };
-    const onUnload = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    addEventListener('keydown', onKey);
+    if (!unsaved) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     addEventListener('beforeunload', onUnload);
-    return () => {
-      removeEventListener('keydown', onKey);
-      removeEventListener('beforeunload', onUnload);
-    };
-  }, [save, dirty]);
+    return () => removeEventListener('beforeunload', onUnload);
+  }, [unsaved]);
 
-  const update = (patch: Partial<Pick<OpenEntry, 'frontmatter' | 'body'>>) => {
-    setCurrent((c) => (c ? { ...c, ...patch } : c));
+  const setText = (value: string) => {
+    setCurrent((c) => c && (c.raw !== undefined ? { ...c, raw: value } : { ...c, body: value }));
     setDirty(true);
   };
   const setField = (key: string, value: unknown) =>
@@ -330,67 +482,97 @@ export default function AdminApp() {
 
   // Every upload from the editor passes through the naming dialog; it resolves with what went up.
   const mediaDir = current ? `${current.kind === 'post' ? 'posts' : 'pwnbook'}/${current.id}` : undefined;
-  const requestUpload: RequestUpload = (files) => {
+  const requestUpload: RequestUpload = (files, exact) => {
     if (!current || !mediaDir || files.length === 0) return Promise.resolve([]);
     const { promise, resolve } = Promise.withResolvers<Uploaded[]>();
-    setUploading({ files, dir: mediaDir, stem: current.id.slice(current.id.lastIndexOf('/') + 1), resolve });
+    setUploading({ files, dir: mediaDir, stem: current.id.slice(current.id.lastIndexOf('/') + 1), exact, resolve });
     return promise;
   };
   const pickImage: PickImage = (then) => setPicking(() => then);
 
-  const remove = async () => {
-    if (!current || !confirm(`ลบ ${current.path} ?\n(กู้คืนได้จาก git ถ้ายังไม่ได้ publish)`)) return;
-    try {
-      await api(`/entry?path=${encodeURIComponent(current.path)}`, { method: 'DELETE' });
+  /** Run a list-changing action on its own turn in the file queue, then refresh the sidebar and the publish counter. */
+  const act = (fn: () => Promise<unknown>) =>
+    exclusive(async () => {
+      try {
+        await fn();
+        await refreshList();
+        refreshGit();
+      } catch (e) {
+        notify((e as Error).message, true);
+      }
+    });
+
+  const remove = () => {
+    if (!current || !confirm(`ลบ ${current.path} ?\nไฟล์จะย้ายไปถังขยะ กู้คืนได้ที่แท็บ ไฟล์/รูป`)) return;
+    const { path } = current;
+    return act(async () => {
+      await api(`/entry?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+      if (latest.current?.path !== path) return;
       setCurrent(null);
       setDirty(false);
+      setConflict(null);
+      setShowList(true);
       history.replaceState(null, '', location.pathname);
-      refreshList();
-      refreshGit();
-    } catch (e) {
-      notify((e as Error).message, true);
-    }
+    });
   };
 
-  /** Run a list-changing action, then refresh the sidebar and the publish counter. */
-  const act = async (fn: () => Promise<unknown>) => {
-    try {
-      await fn();
-      await refreshList();
-      refreshGit();
-    } catch (e) {
-      notify((e as Error).message, true);
-    }
-  };
-
-  const reorder = (paths: string[], clear = false) => {
-    const open = current && paths.includes(current.path) ? current.path : null;
-    return act(async () => {
+  const reorder = (paths: string[], clear = false) =>
+    act(async () => {
       await api('/reorder', json('POST', { paths, clear }));
-      if (!open) return;
-      // The open entry's `order` lives in editor state too; adopt the new one so a later save does not undo the drag.
-      const fresh = await api<OpenEntry>(`/entry?path=${encodeURIComponent(open)}`);
-      setCurrent((c) => (c?.path === open ? { ...c, frontmatter: { ...c.frontmatter, order: fresh.frontmatter.order } } : c));
+      const path = latest.current?.path;
+      if (!path || !paths.includes(path)) return;
+      // The server rewrote the open file. Take its new rev, and its `order` so a later save does not undo the drag.
+      const fresh = await api<LoadedEntry>(`/entry?path=${encodeURIComponent(path)}`);
+      revs.current.set(path, fresh.rev);
+      setCurrent((c) => (c?.path === path ? { ...c, frontmatter: { ...c.frontmatter, order: fresh.frontmatter?.order } } : c));
+    });
+
+  /** Rename or move an entry and bring the open entry in line with what the server did. True when the file moved. */
+  const move = async (entry: EntryRef, patch: MovePatch, rewriteLinks = false) => {
+    // Unsaved text has to be on disk first: the file is about to move, and fixing links may rewrite the open entry.
+    if (dirty && !(await save())) return false;
+    return exclusive(async () => {
+      let moved: Moved;
+      try {
+        moved = await api<Moved>('/move', json('POST', { path: entry.path, ...patch, ...(rewriteLinks && { rewriteLinks }) }));
+      } catch (e) {
+        notify((e as Error).message, true);
+        return false;
+      }
+      const open = latest.current;
+      const openPath = open?.path === entry.path ? moved.path : open?.path;
+      if (open && openPath !== open.path) {
+        // A move keeps the bytes, so the rev travels with the file.
+        revs.current.set(moved.path, revs.current.get(entry.path) ?? '');
+        setCurrent((c) => (c?.path === entry.path ? { ...c, path: moved.path, kind: moved.kind, id: moved.id, url: moved.url } : c));
+        history.replaceState(null, '', `?path=${encodeURIComponent(moved.path)}`);
+      }
+      try {
+        let { rewritten } = moved;
+        const ask = `${moved.inbound.length} เรื่องยังลิงก์มาที่ URL เก่า:\n${moved.inbound.join('\n')}\n\nแก้ลิงก์ให้ชี้ URL ใหม่เลยไหม?`;
+        if (moved.inbound.length > 0 && confirm(ask)) {
+          rewritten = (await api<{ rewritten: string[] }>('/rewrite-links', json('POST', { from: entry.url, to: moved.url }))).rewritten;
+        }
+        if (open && openPath && rewritten.includes(openPath)) {
+          // The open entry's own links were rewritten on disk. Show that version, unless there is typing since the
+          // move began: then the text and the old rev stay, and the next save asks which version wins.
+          const fresh = await api<LoadedEntry>(`/entry?path=${encodeURIComponent(openPath)}`);
+          const now = latest.current;
+          if (now && now.body === open.body && now.raw === open.raw && now.frontmatter === open.frontmatter) show(fresh);
+        }
+      } catch (e) {
+        notify((e as Error).message, true);
+      }
+      await refreshList().catch(() => {});
+      refreshGit();
+      return true;
     });
   };
 
-  const moveToSection = (path: string, section: string) =>
-    act(async () => {
-      const moved = await api<EntryRef>('/move', json('POST', { path, section }));
-      if (current?.path !== path) return;
-      setCurrent({ ...current, ...moved });
-      history.replaceState(null, '', `?path=${encodeURIComponent(moved.path)}`);
-    });
-
-  const relocate = (patch: { slug?: string; section?: string }) =>
-    act(async () => {
-      if (!current) return;
-      if (dirty) await save();
-      const moved = await api<EntryRef>('/move', json('POST', { path: current.path, ...patch }));
-      setCurrent({ ...current, ...moved });
-      history.replaceState(null, '', `?path=${encodeURIComponent(moved.path)}`);
-      setMoving(false);
-    });
+  const moveToSection = (path: string, section: string) => {
+    const entry = entries.find((e) => e.path === path);
+    if (entry) move(entry, { section });
+  };
 
   const duplicate = () =>
     act(async () => {
@@ -404,71 +586,111 @@ export default function AdminApp() {
     setDialog('new');
   };
 
-  const words = current ? (current.body.match(/[\u0E00-\u0E7F]{5}|[^\s\u0E00-\u0E7F]+/g) ?? []).length : 0;
+  const openProblem: OpenProblem = async (file, problem) => {
+    setDialog(null);
+    if (file.kind === 'data') {
+      // sections.yaml has its own tab; the other data files have no editor here.
+      if (file.path.endsWith('/sections.yaml')) setTab('sections');
+      else notify(`${file.path} ต้องแก้ในโปรแกรมแก้โค้ด`, true);
+      return;
+    }
+    if (current?.path !== file.path) {
+      if (!(await open(file.path))) return;
+      // Links are rechecked live once the entry is open; frontmatter problems are only known from this report until the next save.
+      setProblems(file.problems.filter((p) => p.field !== undefined));
+    }
+    setTab('content');
+    setShowList(false);
+    if (problem) reveal(problem);
+  };
+
+  // While the frontmatter is broken the list is the one place that says whether the last save fixed it.
+  const listed = entries.find((e) => e.path === current?.path);
+  const rawError = listed?.error ?? current?.error;
+  const rawFixed = isRaw && !dirty && listed !== undefined && !listed.error;
+
+  // A link problem the live check already lists is not shown twice.
+  const reported = problems.filter((p) => p.line === undefined || !issues.some((i) => i.line === p.line));
+  const flagged = reported.length + issues.length;
+  const words = (text.match(/[\u0E00-\u0E7F]{5}|[^\s\u0E00-\u0E7F]+/g) ?? []).length;
   const status = saving ? 'กำลังบันทึก…' : dirty ? 'ยังไม่บันทึก' : savedAt ? 'บันทึกแล้ว' : '';
+  const pending = git ? git.changes.length || (git.ahead > 0 ? `↑${git.ahead}` : 0) : 0;
 
   return (
-    <div className="flex h-screen flex-col bg-page text-ink">
-      {/* Top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-card px-3">
+    <div className="flex h-dvh flex-col bg-page text-ink">
+      {/* Top bar: wraps onto a second row on narrow screens instead of pushing buttons off the edge. */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-card px-3 py-1.5">
         <a href="/" className="flex items-center gap-2 px-2 font-extrabold" title="ไปหน้าเว็บ">
           <img src="/logo.webp" alt="" className="size-7 rounded-md" />
-          <span>
-            Pwn<span className="text-primary">ArEalm</span> <span className="font-normal text-muted">Editor</span>
+          <span className="max-lg:hidden">
+            Pwn<span className="text-primary">ArEalm</span> <span className="font-normal text-muted max-2xl:hidden">Editor</span>
           </span>
         </a>
-        <nav className="ml-2 flex items-center gap-1">
+        <nav className="flex items-center gap-1">
           {TABS.map(([id, Icon, label]) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`btn-ghost !py-1.5 ${tab === id ? '!bg-primary-soft !text-primary-strong' : ''}`}
+              title={label}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`btn-ghost !px-2.5 !py-1.5 ${tab === id ? '!bg-primary-soft !text-primary-strong' : ''}`}
             >
-              <Icon size={16} /> {label}
+              <Icon size={16} /> <span className="max-[1399px]:hidden">{label}</span>
+              {((id === 'sections' && sectionsDirty) || (id === 'settings' && settingsDirty)) && (
+                <span className="size-1.5 rounded-full bg-amber-500" title="ยังไม่บันทึก" />
+              )}
             </button>
           ))}
         </nav>
-        <button className="btn-primary ml-2 !py-1.5" onClick={() => openNew('post')}>
-          <Plus size={16} /> เขียนใหม่
+        <button className="btn-primary !px-3 !py-1.5" onClick={() => openNew('post')} title="เขียนใหม่">
+          <Plus size={16} /> <span className="max-lg:hidden">เขียนใหม่</span>
         </button>
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          {status && (
-            <span className={dirty ? 'text-amber-500' : 'text-muted'}>
-              {saving && <Loader2 size={14} className="mr-1 inline animate-spin" />}
-              {status}
-            </span>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
+          {conflict ? (
+            <button className={`rounded-lg bg-red-500/15 px-2 py-1 font-bold ${errorText}`} onClick={() => setConflict({ shown: true })}>
+              ไฟล์ถูกแก้จากที่อื่น
+            </button>
+          ) : (
+            status && (
+              <span className={dirty ? warnText : 'text-muted'}>
+                {saving && <Loader2 size={14} className="mr-1 inline animate-spin" />}
+                {status}
+              </span>
+            )
           )}
           <label className="flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 hover:bg-primary-soft">
             <input type="checkbox" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} />
             Autosave
           </label>
-          <button className="btn-ghost !py-1.5" onClick={save} disabled={!current || saving} title="Ctrl+S">
-            <Save size={16} /> บันทึก
+          <button className="btn-ghost !px-2.5 !py-1.5" onClick={save} disabled={!current || tab !== 'content'} title="บันทึก (Ctrl+S)">
+            <Save size={16} /> <span className="max-lg:hidden">บันทึก</span>
           </button>
-          <button className="btn-ghost !py-1.5" onClick={() => setShowPreview((v) => !v)}>
+          {/* The preview pane only exists from `lg` up. */}
+          <button className="btn-ghost !px-2.5 !py-1.5 max-lg:hidden" onClick={() => setShowPreview((v) => !v)}>
             {showPreview ? <EyeOff size={16} /> : <Eye size={16} />} Preview
           </button>
-          <button
-            className="btn-primary !py-1.5"
-            onClick={() => {
-              refreshGit();
-              setDialog('publish');
-            }}
-          >
+          <button className="btn-primary !px-3 !py-1.5" onClick={() => setDialog('publish')}>
             <Rocket size={16} /> Publish
-            {changes.length > 0 && (
-              <span className="rounded-md bg-black/20 px-1.5 text-xs font-bold">{changes.length}</span>
-            )}
+            {pending !== 0 && <span className="rounded-md bg-black/20 px-1.5 text-xs font-bold">{pending}</span>}
           </button>
         </div>
       </header>
 
-      {tab === 'settings' && <SettingsPanel notify={notify} onSaved={refreshGit} />}
-      {tab === 'sections' && <SectionsPanel sections={sections} entries={entries} notify={notify} onSaved={() => act(async () => {})} />}
-      {tab === 'media' && <MediaPanel notify={notify} onChanged={refreshGit} />}
+      <SettingsPanel active={tab === 'settings'} notify={notify} onSaved={refreshGit} onDirty={setSettingsDirty} />
+      <SectionsPanel
+        active={tab === 'sections'}
+        sections={sections}
+        entries={entries}
+        notify={notify}
+        onSaved={() => act(async () => {})}
+        onDirty={setSectionsDirty}
+      />
+      {tab === 'media' && <MediaPanel notify={notify} onChanged={() => act(async () => {})} />}
+      {tab === 'problems' && <ProblemsPanel notify={notify} onOpen={openProblem} />}
 
       <div className={`min-h-0 flex-1 ${tab === 'content' ? 'flex' : 'hidden'}`}>
         <EntryList
+          className={current && !showList ? 'max-md:hidden' : ''}
           entries={entries}
           sections={sections}
           current={current?.path}
@@ -481,74 +703,118 @@ export default function AdminApp() {
         />
 
         {current ? (
-          <main className="flex min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-line bg-card px-4 py-2 text-sm">
-              <span className="truncate font-mono text-muted">{current.path}</span>
+          <main className={`flex min-w-0 flex-1 flex-col ${showList ? 'max-md:hidden' : ''}`}>
+            <div className="relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-card px-3 py-2 text-sm sm:px-4">
+              <button className="icon-btn !size-8 md:hidden" onClick={() => setShowList(true)} title="รายการบทความ">
+                <PanelLeft size={15} />
+              </button>
+              <span className="min-w-24 flex-1 basis-40 truncate font-mono text-muted">{current.path}</span>
               <a href={current.url} target="_blank" rel="noreferrer" className="icon-btn !size-8" title="เปิดในแท็บใหม่">
                 <ExternalLink size={15} />
               </a>
-              {issues.length > 0 && (
-                <div className="relative">
-                  <button
-                    className="flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-1 text-xs font-bold text-amber-500"
-                    onClick={() => setShowIssues((v) => !v)}
-                    title="ลิงก์หรือรูปที่จะใช้ไม่ได้บนเว็บจริง"
-                  >
-                    <TriangleAlert size={14} /> {issues.length} จุดต้องแก้
-                  </button>
-                  {showIssues && (
-                    <ul className="card absolute top-9 left-0 z-20 max-h-80 w-[30rem] overflow-y-auto p-2 shadow-xl">
-                      {issues.map((issue) => (
-                        <li key={issue.index}>
-                          <button className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-primary-soft" onClick={() => jumpTo(issue)}>
-                            <span className="flex items-baseline gap-2">
-                              <span className="shrink-0 font-mono text-xs text-muted">บรรทัด {issue.line}</span>
-                              <span className="truncate font-mono text-xs">{issue.target || '(ว่าง)'}</span>
-                            </span>
-                            <span className="block text-xs text-amber-500">{issue.message}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              {flagged > 0 && (
+                <button
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold ${
+                    reported.some((p) => p.level === 'error') ? `bg-red-500/15 ${errorText}` : `bg-amber-500/15 ${warnText}`
+                  }`}
+                  onClick={() => setShowIssues((v) => !v)}
+                  aria-expanded={showIssues}
+                  title="สิ่งที่ทำให้ build พัง และลิงก์หรือรูปที่จะใช้ไม่ได้บนเว็บจริง"
+                >
+                  <TriangleAlert size={14} /> {flagged} จุดต้องแก้
+                </button>
               )}
-              <span className="ml-auto shrink-0 text-xs text-muted">{words.toLocaleString()} คำ</span>
+              <span className="shrink-0 text-xs text-muted">{words.toLocaleString()} คำ</span>
               <button className="icon-btn !size-8" onClick={() => setMoving(true)} title="เปลี่ยน slug / ย้าย section">
                 <FolderInput size={15} />
               </button>
-              <button className="icon-btn !size-8" onClick={duplicate} title="ทำสำเนา">
-                <Copy size={15} />
-              </button>
-              <button className="btn-ghost !py-1" onClick={() => setShowMeta((v) => !v)}>
-                <Settings2 size={15} /> ข้อมูลบทความ
-              </button>
+              {!isRaw && (
+                <>
+                  <button className="icon-btn !size-8" onClick={duplicate} title="ทำสำเนา">
+                    <Copy size={15} />
+                  </button>
+                  <button className="btn-ghost !px-2.5 !py-1" onClick={() => setShowMeta((v) => !v)} title="ข้อมูลบทความ" aria-expanded={showMeta}>
+                    <Settings2 size={15} /> <span className="max-sm:hidden">ข้อมูลบทความ</span>
+                  </button>
+                </>
+              )}
               <button className="icon-btn !size-8 hover:!text-red-500" onClick={remove} title="ลบ">
                 <Trash2 size={15} />
               </button>
+              {showIssues && flagged > 0 && (
+                // Anchored to the bar, not the chip, so it stays on screen wherever the chip wraps to.
+                <ul className="card absolute top-full right-2 z-20 mt-1 max-h-80 w-[min(30rem,calc(100%-1rem))] overflow-y-auto p-2 shadow-xl">
+                  {reported.map((p, i) => (
+                    <li key={`p${i}`}>
+                      <button className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-primary-soft" onClick={() => reveal(p)}>
+                        <span className="block font-mono text-xs text-muted">{p.line !== undefined ? `บรรทัด ${p.line}` : (p.field ?? 'frontmatter')}</span>
+                        <span className={`block text-xs ${p.level === 'error' ? errorText : warnText}`}>{p.message}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {issues.map((issue) => (
+                    <li key={issue.index}>
+                      <button
+                        className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-primary-soft"
+                        onClick={() => {
+                          setShowIssues(false);
+                          jumpTo(issue.index, issue.length);
+                        }}
+                      >
+                        <span className="flex items-baseline gap-2">
+                          <span className="shrink-0 font-mono text-xs text-muted">บรรทัด {issue.line}</span>
+                          <span className="truncate font-mono text-xs">{issue.target || '(ว่าง)'}</span>
+                        </span>
+                        <span className={`block text-xs ${warnText}`}>{issue.message}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <div className="flex min-h-0 flex-1">
-              <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-                {showMeta && (
+              <div className="@container flex min-w-0 flex-1 flex-col overflow-y-auto">
+                {isRaw && (
+                  <div className="shrink-0 space-y-1 border-b border-line bg-red-500/10 px-4 py-3 text-sm">
+                    {rawFixed ? (
+                      <p className="flex flex-wrap items-center gap-2">
+                        Frontmatter อ่านได้แล้ว
+                        <button className="btn-primary !py-1" onClick={() => open(current.path)}>
+                          เปิดแบบปกติ
+                        </button>
+                      </p>
+                    ) : (
+                      <>
+                        <p className={`font-bold ${errorText}`}>Frontmatter ของไฟล์นี้อ่านไม่ได้ จึงเปิดเป็นข้อความทั้งไฟล์ แก้ส่วนระหว่าง --- แล้วบันทึก</p>
+                        {rawError && <pre className="font-mono text-xs whitespace-pre-wrap">{rawError}</pre>}
+                        <p className="text-xs text-muted">ค่าที่มี : หรือ # ต้องครอบด้วยเครื่องหมายคำพูด เช่น title: "HTB: DevHub"</p>
+                      </>
+                    )}
+                  </div>
+                )}
+                {showMeta && !isRaw && (
                   <MetaForm
                     entry={current}
                     entries={entries}
                     sections={sections}
+                    problems={problems}
                     setField={setField}
                     requestUpload={requestUpload}
                     pickImage={pickImage}
                   />
                 )}
                 <MarkdownEditor
+                  key={loads}
                   textarea={textarea}
-                  value={current.body}
-                  onChange={(body) => update({ body })}
+                  value={text}
+                  onChange={setText}
+                  notify={notify}
                   requestUpload={requestUpload}
                   pickImage={pickImage}
                 />
               </div>
-              {showPreview && (
-                <div className="hidden w-1/2 shrink-0 border-l border-line bg-page lg:block">
+              {showPreview && !isRaw && (
+                <div className="w-1/2 shrink-0 border-l border-line bg-page max-lg:hidden">
                   <iframe ref={frame} key={current.url} src={current.url} title="Preview" className="size-full" onLoad={onPreviewLoad} />
                 </div>
               )}
@@ -567,13 +833,20 @@ export default function AdminApp() {
           onCreated={async (path) => {
             setDialog(null);
             await refreshList();
-            setDirty(false);
+            // `open` saves or asks first when the entry on screen still has unsaved text.
             open(path);
           }}
         />
       )}
       {moving && current && (
-        <MoveDialog entry={current} sections={sections} onClose={() => setMoving(false)} onMove={relocate} />
+        <MoveDialog
+          entry={current}
+          sections={sections}
+          onClose={() => setMoving(false)}
+          onMove={async (patch, rewriteLinks) => {
+            if (await move(current, patch, rewriteLinks)) setMoving(false);
+          }}
+        />
       )}
       {uploading && (
         <UploadDialog
@@ -598,21 +871,39 @@ export default function AdminApp() {
         />
       )}
       {dialog === 'publish' && (
-        <PublishDialog
-          changes={changes}
-          dirty={dirty}
-          onClose={() => setDialog(null)}
-          onDone={(log) => {
-            refreshGit();
-            notify('Publish แล้ว! Cloudflare จะ build ภายใน ~1 นาที');
-            console.info(log);
-          }}
-        />
+        <PublishDialog git={git} unsaved={unsaved} onClose={() => setDialog(null)} onRefresh={refreshGit} onOpen={openProblem} />
+      )}
+      {conflict?.shown && current && (
+        <Modal title="ไฟล์นี้ถูกแก้จากที่อื่น" onClose={() => setConflict({ shown: false })}>
+          <div className="space-y-4 text-sm">
+            <p>
+              <span className="font-mono break-all">{current.path}</span> บนดิสก์เปลี่ยนไปหลังจากเปิดไว้ (git pull, โปรแกรมอื่น หรืออีกแท็บ) จึงยังไม่ได้บันทึก
+              ข้อความที่พิมพ์ไว้ยังอยู่ครบจนกว่าจะเลือก
+            </p>
+            <ul className="list-inside list-disc space-y-1 text-xs text-muted">
+              <li>โหลดของใหม่: ทิ้งสิ่งที่พิมพ์ไว้ในหน้านี้ แล้วเปิดไฟล์ตามที่อยู่บนดิสก์</li>
+              <li>ทับด้วยของฉัน: บันทึกสิ่งที่พิมพ์ไว้ทับลงไป เวอร์ชันบนดิสก์จะถูกเก็บไว้ในถังขยะ</li>
+            </ul>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                className="btn-ghost border border-line"
+                disabled={saving}
+                onClick={() => read(current.path).then(show, (e: Error) => notify(e.message, true))}
+              >
+                โหลดของใหม่
+              </button>
+              <button className="btn-primary" disabled={saving} onClick={() => exclusive(() => write(true))}>
+                ทับด้วยของฉัน
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {toast && (
         <div
-          className={`fixed right-4 bottom-4 z-50 max-w-md rounded-xl px-4 py-3 text-sm whitespace-pre-wrap shadow-xl ${
+          role="status"
+          className={`fixed right-4 bottom-4 z-50 max-w-[min(28rem,calc(100vw-2rem))] rounded-xl px-4 py-3 text-sm whitespace-pre-wrap shadow-xl ${
             toast.error ? 'bg-red-600 text-white' : 'bg-card border border-line'
           }`}
         >
@@ -628,6 +919,7 @@ export default function AdminApp() {
  * ------------------------------------------------------------------------- */
 
 function EntryList(props: {
+  className: string;
   entries: ListedEntry[];
   sections: SectionDef[];
   current?: string;
@@ -638,7 +930,7 @@ function EntryList(props: {
   onReorder: (paths: string[], clear?: boolean) => void;
   onMoveToSection: (path: string, section: string) => void;
 }) {
-  const { entries, sections, current, filter, setFilter, onOpen, onNew, onReorder, onMoveToSection } = props;
+  const { className, entries, sections, current, filter, setFilter, onOpen, onNew, onReorder, onMoveToSection } = props;
   const [show, setShow] = useState<'all' | 'draft' | 'live'>('all');
   // Dragging: which entry is held, and the row it is hovering over.
   const [drag, setDrag] = useState<ListedEntry | null>(null);
@@ -669,13 +961,15 @@ function EntryList(props: {
   /** Drop the held entry onto `target` inside `list` (its full, unfiltered sibling list). */
   const dropOn = (list: ListedEntry[], target: ListedEntry) => {
     if (!drag || drag.path === target.path || drag.kind !== target.kind) return;
-    const to = list.indexOf(target);
     if (drag.kind === 'lesson' && sectionOf(drag.id) !== sectionOf(target.id)) {
       // Different section: move the file. Its place inside the new section is then set by dragging again.
       onMoveToSection(drag.path, sectionOf(target.id));
       return;
     }
-    onReorder(moveItem(list, list.indexOf(drag), to).map((e) => e.path));
+    // By path: a list refresh during the drag replaces every entry object, so the held one is no longer in `list`.
+    const from = list.findIndex((e) => e.path === drag.path);
+    const to = list.findIndex((e) => e.path === target.path);
+    if (from !== -1 && to !== -1) onReorder(moveItem(list, from, to).map((e) => e.path));
   };
   const endDrag = () => {
     setDrag(null);
@@ -692,13 +986,16 @@ function EntryList(props: {
           setDrag(e);
         }}
         onDragEnd={endDrag}
+        // Both stop here: the section around the row handles drops too, and would move the lesson a second time.
         onDragOver={(ev) => {
           if (!drag || drag.kind !== e.kind) return;
           ev.preventDefault();
+          ev.stopPropagation();
           setOver(e.path);
         }}
         onDrop={(ev) => {
           ev.preventDefault();
+          ev.stopPropagation();
           dropOn(list, e);
           endDrag();
         }}
@@ -715,6 +1012,11 @@ function EntryList(props: {
         >
           {str(e.frontmatter.cover) && <img src={str(e.frontmatter.cover)} alt="" className="size-6 shrink-0 rounded object-cover" />}
           <span className="min-w-0 flex-1 truncate">{str(e.frontmatter.title) || e.id}</span>
+          {e.error && (
+            <span className={`shrink-0 ${errorText}`} title={`Frontmatter อ่านไม่ได้: ${e.error}`}>
+              <TriangleAlert size={14} />
+            </span>
+          )}
           {e.frontmatter.draft === true && <span className="chip !px-1.5 !text-[10px]">draft</span>}
         </button>
       </li>
@@ -724,7 +1026,7 @@ function EntryList(props: {
   const addBtn = 'icon-btn ml-auto !size-6';
 
   return (
-    <nav className="flex w-80 shrink-0 flex-col border-r border-line bg-card">
+    <nav className={`flex w-full shrink-0 flex-col border-r border-line bg-card md:w-64 xl:w-80 ${className}`}>
       <div className="space-y-2 p-3">
         <input
           value={filter}
@@ -799,7 +1101,7 @@ function EntryList(props: {
 
 function Welcome({ onNew }: { onNew: () => void }) {
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
+    <div className="flex flex-1 items-center justify-center p-8 max-md:hidden">
       <div className="card max-w-md p-8 text-center">
         <img src="/logo.webp" alt="" className="mx-auto mb-4 size-16 rounded-xl" />
         <p className="text-xl font-bold">เลือกบทความทางซ้าย หรือเริ่มเขียนเรื่องใหม่</p>
@@ -823,12 +1125,19 @@ function MetaForm(props: {
   entry: OpenEntry;
   entries: ListedEntry[];
   sections: SectionDef[];
+  problems: Problem[];
   setField: (key: string, value: unknown) => void;
   requestUpload: RequestUpload;
   pickImage: PickImage;
 }) {
-  const { entry, entries, setField, requestUpload, pickImage } = props;
+  const { entry, entries, problems, setField, requestUpload, pickImage } = props;
   const fm = entry.frontmatter;
+  /** What the last save reported for a field, nested ones (`credit.url`) included. */
+  const problemOf = (key: string) =>
+    problems
+      .filter((p) => p.field === key || p.field?.startsWith(`${key}.`))
+      .map((p) => p.message)
+      .join(' · ');
   // What the site falls back to when these two fields are left empty.
   const autoDescription = useMemo(() => excerpt(entry.body), [entry.body]);
   const autoImage = useMemo(() => firstImage(entry.body), [entry.body]);
@@ -836,24 +1145,39 @@ function MetaForm(props: {
   const isPost = entry.kind === 'post';
   const downloads = (fm.downloads as { name: string; url: string }[] | undefined) ?? [];
   const credit = (fm.credit as { title?: string; url?: string; author?: string } | undefined) ?? {};
+  const authorOf = (value: unknown): { name?: string; url?: string } =>
+    typeof value === 'string' ? { name: value } : ((value as { name?: string; url?: string } | undefined) ?? {});
+  const author = authorOf(fm.author);
+  /** Guests named on other pages, so the second lesson by the same person is one pick, link included. */
+  const guests = useMemo(() => {
+    const known = new Map<string, string | undefined>();
+    for (const e of entries) {
+      const { name, url } = authorOf(e.frontmatter.author);
+      if (name && (url || !known.has(name))) known.set(name, url);
+    }
+    return known;
+  }, [entries]);
   const [tagsText, setTagsText] = useState(() => ((fm.tags as string[]) ?? []).join(', '));
   useEffect(() => setTagsText(((fm.tags as string[]) ?? []).join(', ')), [entry.path]); // eslint-disable-line
 
   const categories = [...new Set(entries.filter((e) => e.kind === 'post').map((e) => str(e.frontmatter.category)))].filter(Boolean);
   const allTags = [...new Set(entries.flatMap((e) => (e.frontmatter.tags as string[]) ?? []))];
 
-  const pick = (accept: string, then: (r: Uploaded) => void) =>
+  const pick = (accept: string, then: (r: Uploaded) => void, exact?: boolean) =>
     pickFiles(accept, false, async (files) => {
-      const [uploaded] = await requestUpload(files);
+      const [uploaded] = await requestUpload(files, exact);
       if (uploaded) then(uploaded);
     });
 
   return (
-    <div className="grid shrink-0 gap-3 border-b border-line bg-card/60 p-4 sm:grid-cols-2">
-      <Field label="ชื่อเรื่อง" wide>
+    // Columns follow the editor pane's width (its `@container`), not the window's: with the preview open the pane is half as wide.
+    // `grid-cols-1` is spelled out because an implicit column is as wide as its widest unbreakable content
+    // (the share preview's one-line texts), which pushed the whole form past a narrow pane.
+    <div className="grid shrink-0 grid-cols-1 gap-3 border-b border-line bg-card/60 p-4 @xl:grid-cols-2">
+      <Field label="ชื่อเรื่อง" wide name="title" error={problemOf('title')}>
         <input className={`${inputCls} !text-base font-bold`} value={str(fm.title)} onChange={(e) => setField('title', e.target.value)} />
       </Field>
-      <Field label="คำอธิบายสั้น (โชว์ในการ์ดและ Google) · เว้นว่างไว้ = ใช้ย่อหน้าแรกของบทความ" wide>
+      <Field label="คำอธิบายสั้น (โชว์ในการ์ดและ Google) · เว้นว่างไว้ = ใช้ย่อหน้าแรกของบทความ" wide name="description" error={problemOf('description')}>
         <input
           className={inputCls}
           value={str(fm.description)}
@@ -862,12 +1186,24 @@ function MetaForm(props: {
         />
       </Field>
 
+      <DateField
+        label={isPost ? 'วันที่โพสต์' : 'วันที่โพสต์ (เว้นว่างได้)'}
+        name="date"
+        error={problemOf('date')}
+        value={fm.date}
+        onChange={(day) => setField('date', day)}
+      />
+      <DateField
+        label="อัปเดตล่าสุด (เว้นว่างได้ · โชว์ใต้ชื่อเรื่อง)"
+        name="updated"
+        error={problemOf('updated')}
+        value={fm.updated}
+        onChange={(day) => setField('updated', day)}
+      />
+
       {isPost ? (
         <>
-          <Field label="วันที่">
-            <input type="date" className={inputCls} value={str(fm.date).slice(0, 10)} onChange={(e) => setField('date', e.target.value)} />
-          </Field>
-          <Field label="หมวดหมู่">
+          <Field label="หมวดหมู่" wide name="category" error={problemOf('category')}>
             <input list="categories" className={inputCls} value={str(fm.category)} onChange={(e) => setField('category', e.target.value)} />
             <datalist id="categories">
               {['Writeup', 'Article', 'Note', 'News', ...categories].filter((v, i, a) => a.indexOf(v) === i).map((c) => (
@@ -875,7 +1211,7 @@ function MetaForm(props: {
               ))}
             </datalist>
           </Field>
-          <Field label={`แท็ก (คั่นด้วย , ) ${allTags.length ? `· มีแล้ว: ${allTags.slice(0, 8).join(', ')}` : ''}`} wide>
+          <Field label={`แท็ก (คั่นด้วย , ) ${allTags.length ? `· มีแล้ว: ${allTags.slice(0, 8).join(', ')}` : ''}`} wide name="tags" error={problemOf('tags')}>
             <input
               className={inputCls}
               value={tagsText}
@@ -887,7 +1223,7 @@ function MetaForm(props: {
           </Field>
         </>
       ) : (
-        <p className="text-xs text-muted sm:col-span-2">
+        <p className="text-xs text-muted @xl:col-span-2">
           Section: <b>{props.sections.find((s) => s.id === sectionOf(entry.id))?.title ?? sectionOf(entry.id)}</b> · จัดลำดับหรือย้าย section ได้โดยลากในรายการทางซ้าย
         </p>
       )}
@@ -895,10 +1231,12 @@ function MetaForm(props: {
       <Field
         label={`รูปปก (${isPost ? 'โชว์บนหัวบทความ ในการ์ด และตอนแชร์ลิงก์' : 'โชว์ในรายการ Pwnbook และตอนแชร์ลิงก์ ไม่โชว์ในหน้าบทเรียน'}) · เว้นว่างไว้ = ใช้รูปแรกของบทความ`}
         wide
+        name="cover"
+        error={problemOf('cover')}
       >
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
-            className={inputCls}
+            className={`${inputCls} !w-auto min-w-40 flex-1`}
             value={str(fm.cover)}
             placeholder={autoImage ? `อัตโนมัติ: ${autoImage}` : '/images/...'}
             onChange={(e) => setField('cover', e.target.value)}
@@ -917,7 +1255,7 @@ function MetaForm(props: {
         </div>
       </Field>
 
-      <div className="sm:col-span-2">
+      <div className="@xl:col-span-2">
         <p className="mb-1 text-xs font-bold text-muted">ตัวอย่างตอนแชร์ลิงก์ / ในการ์ดบนเว็บ</p>
         <div className="flex max-w-xl overflow-hidden rounded-xl border border-line bg-page">
           <img src={shareImage} alt="" className="h-24 w-40 shrink-0 bg-black object-cover" />
@@ -935,7 +1273,7 @@ function MetaForm(props: {
         </p>
       </div>
 
-      <Field label="ไฟล์โจทย์ให้ดาวน์โหลด" wide>
+      <Field label="ไฟล์โจทย์ให้ดาวน์โหลด" wide name="downloads" error={problemOf('downloads')}>
         <div className="space-y-1.5">
           {downloads.map((d, i) => (
             <div key={i} className="flex gap-2">
@@ -949,16 +1287,46 @@ function MetaForm(props: {
           <button
             type="button"
             className="btn-ghost border border-dashed border-line !py-1"
-            onClick={() => pick('', (r) => setField('downloads', [...downloads, { name: r.name, url: r.url }]))}
+            onClick={() => pick('', (r) => setField('downloads', [...downloads, { name: r.name, url: r.url }]), true)}
           >
             <FileUp size={15} /> เพิ่มไฟล์ (.zip, binary, ...)
           </button>
         </div>
       </Field>
 
-      <details className="sm:col-span-2" open={Boolean(credit.url)}>
+      <Field label={`ผู้เขียน · เว้นว่างไว้ = ${site.author.name} (เจ้าของเว็บ)`} wide name="author" error={problemOf('author')}>
+        <div className="grid grid-cols-1 gap-2 @xl:grid-cols-2">
+          <input
+            className={inputCls}
+            aria-label="ชื่อผู้เขียน"
+            placeholder={site.author.name}
+            list="guests"
+            value={str(author.name)}
+            onChange={(e) => {
+              const name = e.target.value;
+              // Picking someone already named elsewhere brings their link along.
+              setField('author', { name, url: guests.get(name) ?? author.url });
+            }}
+          />
+          <input
+            className={inputCls}
+            aria-label="ลิงก์ของผู้เขียน"
+            placeholder="ลิงก์โปรไฟล์ เช่น https://github.com/... (ไม่ใส่ก็ได้)"
+            value={str(author.url)}
+            onChange={(e) => setField('author', { ...author, url: e.target.value })}
+          />
+          <datalist id="guests">
+            {[...guests.keys()].map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </div>
+      </Field>
+
+      <details className="@xl:col-span-2" open={Boolean(credit.url) || Boolean(problemOf('credit'))} data-field="credit">
         <summary className="cursor-pointer text-xs font-bold text-muted">อ้างอิง/แปลจาก (เช่น PAWNYABLE)</summary>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        {problemOf('credit') && <p className={`mt-1 text-xs ${errorText}`}>{problemOf('credit')}</p>}
+        <div className="mt-2 grid grid-cols-1 gap-2 @xl:grid-cols-3">
           <input className={inputCls} placeholder="ชื่อแหล่งที่มา" value={str(credit.title)} onChange={(e) => setField('credit', { ...credit, title: e.target.value })} />
           <input className={inputCls} placeholder="https://pawnyable.cafe/..." value={str(credit.url)} onChange={(e) => setField('credit', { ...credit, url: e.target.value })} />
           <input className={inputCls} placeholder="ผู้เขียน" value={str(credit.author)} onChange={(e) => setField('credit', { ...credit, author: e.target.value })} />
@@ -972,7 +1340,7 @@ function MetaForm(props: {
         </button>
       </details>
 
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+      <label className="flex items-center gap-2 text-sm @xl:col-span-2">
         <input type="checkbox" checked={fm.draft === true} onChange={(e) => setField('draft', e.target.checked)} />
         <span>
           <b>Draft</b>: ยังไม่ขึ้นเว็บจริง (เห็นเฉพาะตอนเขียนในเครื่อง)
@@ -990,23 +1358,34 @@ function MarkdownEditor(props: {
   textarea: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (v: string) => void;
+  notify: Notify;
   requestUpload: RequestUpload;
   pickImage: PickImage;
 }) {
-  const { textarea: ref, value, onChange, requestUpload, pickImage } = props;
+  const { textarea: ref, value, onChange, notify, requestUpload, pickImage } = props;
   const [dragging, setDragging] = useState(false);
+  // Tab indents here, which would leave the keyboard no way out of the textarea: Esc lets the next Tab move on.
+  const leaving = useRef(false);
 
-  /** Insert through execCommand so the browser's undo stack keeps working. */
+  /**
+   * Every edit the toolbar, Tab and the converter make goes through here, and through execCommand,
+   * so it lands on the browser's undo stack like typing does and Ctrl+Z takes it back.
+   */
   const replaceSelection = (text: string, selectFrom?: number, selectTo?: number) => {
     const ta = ref.current!;
     ta.focus();
     const start = ta.selectionStart;
-    if (!document.execCommand('insertText', false, text)) {
+    // insertText refuses an empty string in some browsers; deleting the selection is the same edit.
+    const done = text ? document.execCommand('insertText', false, text) : ta.selectionEnd === start || document.execCommand('delete');
+    if (!done) {
       ta.setRangeText(text, start, ta.selectionEnd, 'end');
       onChange(ta.value);
     }
     if (selectFrom !== undefined) ta.setSelectionRange(start + selectFrom, start + (selectTo ?? selectFrom));
   };
+
+  // lastIndexOf clamps a negative start to 0, which would find a newline that is the very first character.
+  const lineStartOf = (text: string, at: number) => (at === 0 ? 0 : text.lastIndexOf('\n', at - 1) + 1);
 
   const wrap = (before: string, after: string, placeholder: string) => {
     const ta = ref.current!;
@@ -1016,26 +1395,72 @@ function MarkdownEditor(props: {
 
   const linePrefix = (prefix: string) => {
     const ta = ref.current!;
-    const lineStart = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    const lineStart = lineStartOf(ta.value, ta.selectionStart);
     const lineEnd = ta.value.indexOf('\n', ta.selectionEnd);
     ta.setSelectionRange(lineStart, lineEnd === -1 ? ta.value.length : lineEnd);
     const lines = ta.value.slice(ta.selectionStart, ta.selectionEnd).split('\n');
     replaceSelection(lines.map((l, i) => prefix.replace('1.', `${i + 1}.`) + l).join('\n'));
   };
 
-  const block = (text: string, cursor: number) => {
+  /** Tab indents the selected lines and Shift+Tab outdents them. With nothing selected, Tab types two spaces. */
+  const indent = (outdent: boolean) => {
     const ta = ref.current!;
-    const needsBreak = ta.selectionStart > 0 && ta.value[ta.selectionStart - 1] !== '\n';
-    const lead = needsBreak ? '\n\n' : '';
-    replaceSelection(lead + text, lead.length + cursor);
+    const { selectionStart: from, selectionEnd: to, value: text } = ta;
+    if (from === to && !outdent) return replaceSelection('  ');
+    const start = lineStartOf(text, from);
+    // A selection that stops at the start of a line does not take that line with it.
+    const stop = text.indexOf('\n', to > from && text[to - 1] === '\n' ? to - 1 : to);
+    const end = stop === -1 ? text.length : stop;
+    const before = text.slice(start, end);
+    const after = before
+      .split('\n')
+      .map((line) => (outdent ? line.replace(/^(?: {1,2}|\t)/, '') : line && `  ${line}`))
+      .join('\n');
+    if (after === before) return;
+    ta.setSelectionRange(start, end);
+    replaceSelection(after);
+    if (from === to) {
+      const caret = Math.max(start, from - (before.length - after.length));
+      ta.setSelectionRange(caret, caret);
+    } else ta.setSelectionRange(start, start + after.length);
+  };
+
+  const block = (text: string, selectFrom: number, selectTo = selectFrom) => {
+    const ta = ref.current!;
+    const at = ta.selectionStart;
+    const lineStart = lineStartOf(ta.value, at);
+    // A block needs a blank line above it: `---` right under a paragraph would turn that paragraph into a heading.
+    const underText = lineStart > 0 && ta.value.slice(lineStartOf(ta.value, lineStart - 1), lineStart - 1).trim() !== '';
+    const lead = at > lineStart ? '\n\n' : underText ? '\n' : '';
+    replaceSelection(lead + text, lead.length + selectFrom, lead.length + selectTo);
+  };
+
+  const insertTemplate = (template: BlockTemplate) => {
+    const at = template.text.indexOf(template.select);
+    block(template.text, at, at + template.select.length);
+  };
+
+  /** Turn the selected terminal text into the block that shows it best, e.g. a gdb dump into a memory diagram. */
+  const convertSelection = () => {
+    const ta = ref.current!;
+    const { selectionStart: from, selectionEnd: to, value: text } = ta;
+    if (from === to) return notify('เลือกข้อความที่จะแปลงก่อน', true);
+    const selected = text.slice(from, to);
+    const found = convertDump(selected);
+    if (!found) return notify('แปลงไม่ได้ ไม่รู้จักรูปแบบนี้ หรือเป็น block อยู่แล้ว', true);
+    // A fence has to sit on lines of its own.
+    const lead = from > 0 && text[from - 1] !== '\n' ? '\n\n' : '';
+    const tail = selected.endsWith('\n') || (to < text.length && text[to] !== '\n') ? '\n' : '';
+    replaceSelection(lead + found.markdown + tail, lead.length, lead.length + found.markdown.length);
+    notify(`แปลงเป็น ${found.kind} แล้ว`);
   };
 
   const altOf = (url: string) => url.slice(url.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '').replace(/-/g, ' ');
   const insertImage = (url: string, caption = '') =>
     replaceSelection(`![${altOf(url)}](${url}${caption ? ` "${caption.replace(/"/g, "'")}"` : ''})\n`);
 
-  const insertFiles = async (files: File[]) => {
-    for (const { url, name, isImage, caption } of await requestUpload(files)) {
+  const insertFiles = async (files: File[], exact?: boolean) => {
+    for (const { url, name, isImage, caption } of await requestUpload(files, exact)) {
       if (isImage) insertImage(url, caption);
       else replaceSelection(`[📦 ${name}](${url})`);
     }
@@ -1060,11 +1485,12 @@ function MarkdownEditor(props: {
     [
       { icon: FileCode, title: 'Code block', run: () => block('```c\n\n```\n', 5) },
       { icon: MessageSquareWarning, title: 'กล่องข้อความ (Note/Tip/Warning)', run: () => block('> [!TIP]\n> ', 11) },
+      { icon: MemoryStick, title: 'Memory แบบขยับได้ (stack / byte ทีละขั้น)', run: () => block(MEMORY_TEMPLATE, 17) },
     ],
     [
       { icon: ImagePlus, title: 'อัปโหลดรูป (หรือ Ctrl+V / ลากมาวาง)', run: () => pickFiles('image/*', true, insertFiles) },
       { icon: Images, title: 'ใส่รูปที่อัปโหลดไว้แล้ว', run: () => pickImage(insertImage) },
-      { icon: FileUp, title: 'แนบไฟล์', run: () => pickFiles('', true, insertFiles) },
+      { icon: FileUp, title: 'แนบไฟล์', run: () => pickFiles('', true, (files) => insertFiles(files, true)) },
     ],
   ];
 
@@ -1095,6 +1521,7 @@ function MarkdownEditor(props: {
             ))}
           </div>
         ))}
+        <BlockMenu onInsert={insertTemplate} onConvert={convertSelection} />
         <a
           className="ml-auto flex items-center gap-1 px-2 text-xs text-muted hover:text-primary-strong"
           href="https://www.markdownguide.org/cheat-sheet/"
@@ -1117,13 +1544,17 @@ function MarkdownEditor(props: {
           }
         }}
         onKeyDown={(e) => {
-          const mod = e.ctrlKey || e.metaKey;
-          if (mod && e.key.toLowerCase() === 'b') (e.preventDefault(), wrap('**', '**', 'ตัวหนา'));
-          else if (mod && e.key.toLowerCase() === 'i') (e.preventDefault(), wrap('*', '*', 'ตัวเอียง'));
-          else if (mod && e.key.toLowerCase() === 'k') (e.preventDefault(), wrap('[', '](https://)', 'ข้อความ'));
-          else if (e.key === 'Tab' && !e.shiftKey) (e.preventDefault(), replaceSelection('  '));
+          const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+          const escaped = leaving.current;
+          leaving.current = e.key === 'Escape';
+          // Physical keys: with the Thai layout on, `e.key` is a Thai letter and the shortcut would never match.
+          if (mod && e.code === 'KeyB') (e.preventDefault(), wrap('**', '**', 'ตัวหนา'));
+          else if (mod && e.code === 'KeyI') (e.preventDefault(), wrap('*', '*', 'ตัวเอียง'));
+          else if (mod && e.code === 'KeyK') (e.preventDefault(), wrap('[', '](https://)', 'ข้อความ'));
+          else if (e.key === 'Tab' && !mod && !e.altKey && !escaped) (e.preventDefault(), indent(e.shiftKey));
         }}
-        className="w-full flex-1 resize-none bg-transparent p-5 font-mono text-[0.9rem] leading-7 outline-none"
+        className="w-full flex-1 resize-none bg-transparent p-4 font-mono text-[0.9rem] leading-7 outline-none [font-variant-ligatures:none] sm:p-5"
+        aria-label="เนื้อหา Markdown (Tab ย่อหน้า กด Esc แล้ว Tab เพื่อออกจากช่องนี้)"
         placeholder="เขียน Markdown ตรงนี้… วางรูปด้วย Ctrl+V ได้เลย"
       />
       {dragging && (
@@ -1143,11 +1574,12 @@ function MoveDialog(props: {
   entry: OpenEntry;
   sections: SectionDef[];
   onClose: () => void;
-  onMove: (patch: { slug?: string; section?: string }) => void;
+  onMove: (patch: MovePatch, rewriteLinks: boolean) => void;
 }) {
   const { entry, sections, onClose, onMove } = props;
   const [slug, setSlug] = useState(entry.id.slice(entry.id.lastIndexOf('/') + 1));
   const [section, setSection] = useState(sectionOf(entry.id));
+  const [rewriteLinks, setRewriteLinks] = useState(true);
   const isLesson = entry.kind === 'lesson';
   return (
     <Modal title="เปลี่ยน slug / ย้าย section" onClose={onClose}>
@@ -1166,13 +1598,17 @@ function MoveDialog(props: {
             </select>
           </Field>
         )}
-        <p className="font-mono text-xs text-muted">→ {isLesson ? `/pwnbook/${section}/${slug}/` : `/blog/${slug}/`}</p>
-        <p className="text-xs text-amber-500">URL จะเปลี่ยน ลิงก์เก่าที่เคยแชร์ไปจะเข้าไม่ได้ และลิงก์จากบทอื่นที่ชี้มาหน้านี้ต้องแก้เอง</p>
+        <p className="font-mono text-xs break-all text-muted">→ {isLesson ? `/pwnbook/${section}/${slug}/` : `/blog/${slug}/`}</p>
+        <p className={`text-xs ${warnText}`}>URL จะเปลี่ยน ถ้าหน้านี้ขึ้นเว็บแล้ว ระบบจะเพิ่ม redirect จาก URL เก่าให้ใน public/_redirects</p>
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={rewriteLinks} onChange={(e) => setRewriteLinks(e.target.checked)} />
+          แก้ลิงก์ในเรื่องอื่นที่ชี้มาหน้านี้ให้ด้วย
+        </label>
         <div className="flex justify-end gap-2">
           <button className="btn-ghost" onClick={onClose}>
             ยกเลิก
           </button>
-          <button className="btn-primary" onClick={() => onMove(isLesson ? { slug, section } : { slug })}>
+          <button className="btn-primary" onClick={() => onMove(isLesson ? { slug, section } : { slug }, rewriteLinks)}>
             ย้าย
           </button>
         </div>
@@ -1276,69 +1712,3 @@ function NewEntryDialog(props: {
   );
 }
 
-function PublishDialog(props: { changes: GitChange[]; dirty: boolean; onClose: () => void; onDone: (log: string) => void }) {
-  const { changes, dirty, onClose, onDone } = props;
-  const [message, setMessage] = useState('Update content');
-  const [busy, setBusy] = useState(false);
-  const [log, setLog] = useState('');
-  const [error, setError] = useState('');
-
-  const publish = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await api<{ log: string }>('/publish', json('POST', { message }));
-      setLog(res.log);
-      onDone(res.log);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal title="Publish ขึ้นเว็บ" onClose={onClose}>
-      {log ? (
-        <div className="space-y-3">
-          <p className="font-bold text-green-600">✓ ส่งขึ้น GitHub แล้ว Cloudflare จะ build และอัปเดตเว็บภายใน ~1 นาที</p>
-          <pre className="max-h-60 overflow-auto rounded-lg bg-page p-3 text-xs">{log}</pre>
-          <div className="flex justify-end">
-            <button className="btn-primary" onClick={onClose}>
-              ปิด
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {dirty && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-600">มีการแก้ไขที่ยังไม่บันทึก กดบันทึกก่อน publish</p>}
-          {changes.length === 0 ? (
-            <p className="text-muted">ไม่มีอะไรเปลี่ยนแปลง</p>
-          ) : (
-            <ul className="max-h-48 space-y-1 overflow-auto rounded-lg bg-page p-3 font-mono text-xs">
-              {changes.map((c) => (
-                <li key={c.path}>
-                  <span className="inline-block w-6 font-bold text-primary-strong">{c.code}</span>
-                  {c.path}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Field label="ข้อความ commit (สรุปว่าแก้อะไร)">
-            <input className={inputCls} value={message} onChange={(e) => setMessage(e.target.value)} />
-          </Field>
-          <p className="text-xs text-muted">บทความที่ยังติ๊ก Draft อยู่จะถูกส่งขึ้น GitHub แต่ยังไม่โชว์บนเว็บ</p>
-          {error && <pre className="max-h-48 overflow-auto rounded-lg bg-red-500/10 p-3 text-xs whitespace-pre-wrap text-red-500">{error}</pre>}
-          <div className="flex justify-end gap-2">
-            <button className="btn-ghost" onClick={onClose}>
-              ยกเลิก
-            </button>
-            <button className="btn-primary" onClick={publish} disabled={busy || changes.length === 0 || dirty}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <Rocket size={16} />} Publish
-            </button>
-          </div>
-        </div>
-      )}
-    </Modal>
-  );
-}

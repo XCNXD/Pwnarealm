@@ -2,21 +2,23 @@
 import Download from '@lucide/astro/icons/download';
 import PencilLine from '@lucide/astro/icons/pencil-line';
 import { site } from '../site.config';
+import type { Author } from '../lib/content';
 
 interface Props {
+  author: Author;
   downloads: { name: string; url: string }[];
   credit?: { title: string; url: string; author?: string };
   /** Path of the source file relative to the repo root, for "edit on GitHub". */
   sourcePath: string;
 }
-const { downloads, credit, sourcePath } = Astro.props;
+const { author, downloads, credit, sourcePath } = Astro.props;
 const link = 'underline underline-offset-4 hover:text-ink';
 ---
 
 <footer class="not-prose mt-10 border-t border-line pt-6 text-sm leading-6 text-muted">
   {
     downloads.length > 0 && (
-      <div class="mb-4">
+      <div class="mb-4 print:hidden">
         <p class="mb-2 font-semibold text-ink">ไฟล์ประกอบบทเรียน</p>
         <ul class="flex flex-wrap gap-2">
           {downloads.map((d) => (
@@ -43,9 +45,9 @@ const link = 'underline underline-offset-4 hover:text-ink';
     )
   }
   <p>
-    ผู้เขียน {site.author.name} · สัญญาอนุญาต <a class={link} href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.th">CC BY-NC-SA 4.0</a>
+    ผู้เขียน {author.url ? <a class={link} href={author.url}>{author.name}</a> : author.name} · สัญญาอนุญาต <a class={link} href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.th">CC BY-NC-SA 4.0</a>
   </p>
-  <a href={`${site.repo}/edit/${site.branch}/${sourcePath}`} class:list={['mt-2 inline-flex items-center gap-1.5', link]}>
+  <a href={`${site.repo}/edit/${site.branch}/${sourcePath}`} class:list={['mt-2 inline-flex items-center gap-1.5 print:hidden', link]}>
     <PencilLine size={14} /> เจอจุดผิด? แก้ไขหน้านี้บน GitHub
   </a>
 </footer>

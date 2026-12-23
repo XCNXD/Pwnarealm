@@ -1,24 +1,31 @@
 ---
-import { countBy, getPosts, slugify } from '../lib/content';
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import { categoriesOf, getPosts, tagsOf } from '../lib/content';
 
 const posts = await getPosts();
-const categories = countBy(posts.map((p) => p.data.category));
-const tags = countBy(posts.flatMap((p) => p.data.tags));
+const categories = categoriesOf(posts);
+const tags = tagsOf(posts);
+const all = 'flex items-center gap-1 text-xs font-medium text-muted underline underline-offset-4 hover:text-primary-strong';
 ---
 
 {
   categories.length > 0 && (
     <div class="card rise p-5" style="animation-delay:80ms">
-      <p class="section-title">หมวดหมู่</p>
+      <div class="mb-4 flex items-baseline justify-between gap-2">
+        <p class="section-title !mb-0">หมวดหมู่</p>
+        <a href="/categories/" class={all} aria-label="หมวดหมู่ทั้งหมด">
+          ทั้งหมด <ArrowRight size={12} aria-hidden="true" />
+        </a>
+      </div>
       <ul class="space-y-1">
-        {categories.map(([name, n]) => (
+        {categories.map(({ slug, name, posts }) => (
           <li>
             <a
-              href={`/categories/${slugify(name)}/`}
+              href={`/categories/${slug}/`}
               class="flex items-center justify-between rounded-lg px-3 py-1.5 text-sm transition hover:bg-primary-soft hover:text-primary-strong"
             >
               <span>{name}</span>
-              <span class="rounded-md bg-primary-soft px-2 text-xs font-bold text-primary-strong">{n}</span>
+              <span class="rounded-md bg-primary-soft px-2 text-xs font-bold text-primary-strong">{posts.length}</span>
             </a>
           </li>
         ))}
@@ -29,12 +36,15 @@ const tags = countBy(posts.flatMap((p) => p.data.tags));
 {
   tags.length > 0 && (
     <div class="card rise p-5" style="animation-delay:140ms">
-      <p class="section-title">แท็ก</p>
+      <div class="mb-4 flex items-baseline justify-between gap-2">
+        <p class="section-title !mb-0">แท็ก</p>
+        <a href="/tags/" class={all} aria-label="แท็กทั้งหมด">
+          ทั้งหมด <ArrowRight size={12} aria-hidden="true" />
+        </a>
+      </div>
       <div class="flex flex-wrap gap-2">
-        {tags.map(([name]) => (
-          <a href={`/tags/${slugify(name)}/`} class="chip">
-            {name}
-          </a>
+        {tags.map(({ slug, name }) => (
+          <a href={`/tags/${slug}/`} class="chip">{name}</a>
         ))}
       </div>
     </div>

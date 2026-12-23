@@ -13,7 +13,7 @@ const card =
   'flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 ---
 
-<nav aria-label="เปลี่ยนบทเรียน" class="mt-8 grid gap-3 sm:grid-cols-2">
+<nav aria-label="เปลี่ยนบทเรียน" class="mt-8 grid gap-3 sm:grid-cols-2 print:hidden">
   {
     prev && (
       <a href={`/pwnbook/${prev.lesson.id}/`} class={card}>
@@ -49,6 +49,6 @@ const card =
     )
   }
 </nav>
-<p class="mt-6 text-center text-sm">
+<p class="mt-6 text-center text-sm print:hidden">
   <a href="#lesson-top" class="text-muted underline underline-offset-4 hover:text-ink">กลับขึ้นด้านบน</a>
 </p>

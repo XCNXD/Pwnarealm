@@ -1,20 +1,45 @@
 ---
 import Calendar from '@lucide/astro/icons/calendar';
+import CalendarClock from '@lucide/astro/icons/calendar-clock';
 import Folder from '@lucide/astro/icons/folder';
 import Tag from '@lucide/astro/icons/tag';
 import Clock from '@lucide/astro/icons/clock';
-import { formatDate, readingStats, slugify, type Post } from '../lib/content';
+import UserRound from '@lucide/astro/icons/user-round';
+import { authorOf, formatDate, isoDay, readingStats, slugify, type Post } from '../lib/content';
 
-const { post } = Astro.props as { post: Post };
-const { date, category, tags } = post.data;
+/** `detailed` is the article page: it spells out which date is which and adds the last update. */
+const { post, detailed = false } = Astro.props as { post: Post; detailed?: boolean };
+const { date, updated, category, tags } = post.data;
 const { words, minutes } = readingStats(post.body);
+// The owner's name is on every page already; only a guest is worth a place in this row.
+const author = authorOf(post);
+// Same colour as the text around them, so the underline is what marks these as links.
+const link = 'underline decoration-1 underline-offset-4 hover:text-primary-strong';
 ---
 
 <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-  <span class="flex items-center gap-1.5"><Calendar size={15} class="text-primary" />{formatDate(date)}</span>
-  <a href={`/categories/${slugify(category)}/`} class="flex items-center gap-1.5 hover:text-primary-strong">
-    <Folder size={15} class="text-primary" />{category}
-  </a>
+  {
+    author.guest && (
+      <span class="flex items-center gap-1.5">
+        <UserRound size={15} class="text-primary" />
+        {author.url ? <a href={author.url} class={link}>{author.name}</a> : author.name}
+      </span>
+    )
+  }
+  <span class="flex items-center gap-1.5">
+    <Calendar size={15} class="text-primary" />{detailed && 'โพสต์ '}<time datetime={isoDay(date)}>{formatDate(date)}</time>
+  </span>
+  {
+    detailed && updated && isoDay(updated) !== isoDay(date) && (
+      <span class="flex items-center gap-1.5">
+        <CalendarClock size={15} class="text-primary" />
+        อัปเดต <time datetime={isoDay(updated)}>{formatDate(updated)}</time>
+      </span>
+    )
+  }
+  <span class="flex items-center gap-1.5">
+    <Folder size={15} class="text-primary" /><a href={`/categories/${slugify(category)}/`} class={link}>{category}</a>
+  </span>
   {
     tags.length > 0 && (
       <span class="flex items-center gap-1.5">
@@ -22,9 +47,7 @@ const { words, minutes } = readingStats(post.body);
         {tags.map((t, i) => (
           <>
             {i > 0 && <span class="opacity-50">/</span>}
-            <a href={`/tags/${slugify(t)}/`} class="hover:text-primary-strong">
-              {t}
-            </a>
+            <a href={`/tags/${slugify(t)}/`} class={link}>{t}</a>
           </>
         ))}
       </span>

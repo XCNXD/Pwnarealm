@@ -27,15 +27,17 @@ const href = `/blog/${post.id}/`;
     {description && <p class="line-clamp-2 text-muted">{description}</p>}
   </div>
   {
+    // Both links repeat the title link beside them, so neither is announced or tabbed to a second time.
     image ? (
-      <a href={href} class="relative hidden w-[28%] shrink-0 overflow-hidden sm:block">
+      <a href={href} aria-hidden="true" tabindex="-1" class="relative hidden w-[28%] shrink-0 overflow-hidden sm:block">
         <img src={image} alt="" loading="lazy" class="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105" />
       </a>
     ) : (
       <a
         href={href}
-        aria-label={title}
-        class="hidden w-14 shrink-0 items-center justify-center bg-primary-soft text-primary-strong transition group-hover:bg-primary group-hover:text-white sm:flex"
+        aria-hidden="true"
+        tabindex="-1"
+        class="hidden w-14 shrink-0 items-center justify-center bg-primary-soft text-primary-strong transition group-hover:bg-primary group-hover:text-black sm:flex"
       >
         <ChevronRight size={28} />
       </a>

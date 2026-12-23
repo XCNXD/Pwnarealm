@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import WithSidebar from '../../components/WithSidebar.astro';
+import TermIndex from '../../components/TermIndex.astro';
+import { categoriesOf, getPosts } from '../../lib/content';
+
+const categories = categoriesOf(await getPosts());
+---
+
+<Base title="หมวดหมู่" description="หมวดหมู่ทั้งหมดของบทความใน Blog">
+  <WithSidebar>
+    <TermIndex title="หมวดหมู่" base="/categories/" terms={categories} />
+  </WithSidebar>
+</Base>

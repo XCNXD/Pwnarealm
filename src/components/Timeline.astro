@@ -1,5 +1,5 @@
 ---
-import type { Post } from '../lib/content';
+import { dayMonth, type Post } from '../lib/content';
 
 interface Props {
   posts: Post[];
@@ -7,7 +7,9 @@ interface Props {
   subtitle?: string;
 }
 const { posts, title, subtitle } = Astro.props;
-const years = Map.groupBy(posts, (p) => p.data.date.getFullYear());
+// Newest first whatever order the list came in: the blog's own order can be dragged by hand in /admin/.
+const byDate = posts.toSorted((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const years = Map.groupBy(byDate, (p) => p.data.date.getUTCFullYear());
 ---
 
 <div class="card rise p-6 sm:p-8">
@@ -29,7 +31,7 @@ const years = Map.groupBy(posts, (p) => p.data.date.getFullYear());
               >
                 <span class="absolute top-[1.05rem] -left-[0.4rem] size-3 rounded-full border-2 border-primary bg-card transition group-hover:bg-primary" />
                 <span class="w-14 shrink-0 font-mono text-sm text-muted">
-                  {p.data.date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })}
+                  {dayMonth(p.data.date)}
                 </span>
                 <span class="font-medium group-hover:text-primary-strong">{p.data.title}</span>
                 <span class="ml-auto hidden shrink-0 text-xs text-muted sm:block">{p.data.tags.map((t) => `#${t}`).join(' ')}</span>

@@ -5,25 +5,8 @@ import Base from '../layouts/Base.astro';
 <Base title="ค้นหา">
   <div class="card rise mx-auto max-w-3xl p-6 sm:p-8">
     <h1 class="section-title text-2xl">ค้นหา</h1>
-    <div id="search" class="min-h-40">
-      {import.meta.env.DEV && <p class="text-sm text-muted">ระบบค้นหาสร้างตอน build (Pagefind) ใช้ได้หลัง <code>npm run build && npm run preview</code></p>}
-    </div>
+    <!-- Filled by ../components/search.ts, the module the search dialog on every page uses too. -->
+    <div data-search-page class="min-h-40 text-sm text-muted"></div>
+    <noscript><p class="text-sm text-muted">การค้นหาต้องเปิด JavaScript</p></noscript>
   </div>
-  <link href="/pagefind/pagefind-ui.css" rel="stylesheet" />
-  <script is:inline>
-    document.addEventListener('astro:page-load', async () => {
-      const el = document.getElementById('search');
-      if (!el || el.dataset.ready) return;
-      try {
-        await import(/* @vite-ignore */ '/pagefind/pagefind-ui.js');
-      } catch {
-        return; // not built yet (dev server)
-      }
-      el.dataset.ready = '1';
-      el.replaceChildren();
-      const ui = new window.PagefindUI({ element: el, showSubResults: true, showImages: false, resetStyles: false });
-      const q = new URLSearchParams(location.search).get('q');
-      if (q) ui.triggerSearch(q);
-    });
-  </script>
 </Base>

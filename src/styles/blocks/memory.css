@@ -1,0 +1,671 @@
+/* ---------------------------------------------------------------------------
+ * <pwn-memory>: animated memory diagrams, with arrows between cells and the input playground
+ * (src/lib/blocks/memory.ts reads the text, src/scripts/memory-viz.ts draws it).
+ * ------------------------------------------------------------------------ */
+pwn-memory {
+  --mv-red: oklch(0.63 0.2 25);
+  --mv-green: oklch(0.68 0.15 150);
+  --mv-blue: oklch(0.65 0.15 250);
+  --mv-gold: var(--primary);
+  --mv-cell: var(--card-bg);
+  display: block;
+  container-type: inline-size;
+  margin-block: 1.5rem;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 0.875rem;
+  background: color-mix(in oklch, var(--card-bg) 50%, var(--page-bg));
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+pwn-memory:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* Before the script runs (or without it) the description shows as plain text. */
+pwn-memory > pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 1rem;
+  font: 0.8125rem/1.6 var(--font-mono);
+  color: var(--text-muted);
+}
+.mv-error {
+  margin: 1rem 1rem 0;
+  border-radius: 0.5rem;
+  background: color-mix(in oklch, var(--mv-red) 15%, transparent);
+  padding: 0.4rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mv-red);
+}
+
+/* Title bar, with a small "live" light. */
+.mv-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  border-bottom: 1px solid var(--card-border);
+  background: color-mix(in oklch, var(--card-bg) 85%, var(--page-bg));
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+}
+.mv-bar::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0.5rem var(--primary);
+  content: '';
+}
+.mv-count {
+  margin-inline-start: auto;
+  font: 500 0.8125rem var(--font-mono);
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.mv-layout {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+.mv-layout > * {
+  min-width: 0;
+}
+/* With room to spare the linked code sits beside the memory instead of above it. */
+@container (min-width: 58rem) {
+  .mv-layout:has(.mv-code) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+}
+.mv-code .expressive-code {
+  margin: 0 !important;
+}
+.mv-code .ec-line {
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.mv-code .mv-line-link {
+  cursor: pointer;
+}
+/* Tinted with an inset shadow, not a background: lines marked with {2}, ins={} or del={} keep their own colour underneath. */
+.mv-code .mv-line-link:hover {
+  box-shadow: inset 0 0 0 100vmax color-mix(in oklch, var(--primary) 12%, transparent);
+}
+.mv-code .mv-line-on,
+.mv-code .mv-line-on:hover {
+  box-shadow:
+    inset 3px 0 0 var(--primary),
+    inset 0 0 0 100vmax color-mix(in oklch, var(--primary) 24%, transparent);
+}
+
+.mv-stage {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem 2rem;
+  /* Wide rows scroll sideways; nothing may ever scroll up and down (a rising token once did). */
+  overflow: auto hidden;
+  /* Room inside the clipping edge for a focus ring and a glow, taken back by the margin. */
+  margin: -0.5rem -0.25rem;
+  padding: 0.5rem 0.25rem;
+}
+/* More cells lie past an edge (memory-viz.ts marks which): the diagram fades out there, so a
+   phone, which shows no scrollbar, does not make a cut row look like the whole of it. */
+.mv-stage[data-more-start] {
+  mask-image: linear-gradient(to right, transparent, #000 2rem);
+}
+.mv-stage[data-more-end] {
+  mask-image: linear-gradient(to left, transparent, #000 2rem);
+}
+.mv-stage[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+}
+/* While step heights are being measured nothing may be caught mid-transition. */
+.mv-measuring,
+.mv-measuring * {
+  transition: none !important;
+}
+.mv-group-title {
+  margin-bottom: 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.mv-label {
+  font: 500 0.8125rem var(--font-mono);
+  color: var(--text-muted);
+}
+.mv-value,
+.mv-ascii {
+  font-family: var(--font-mono);
+}
+.mv-ascii,
+.mv-note {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.mv-tok,
+.mv-t {
+  display: inline-block;
+}
+/* The text of a changed token rises into its box from below, without spilling out of it. */
+.mv-tok {
+  overflow: clip;
+}
+
+/* Rows: one cell per line, like a stack dump. Pointer chips live in the left gutter, frames on the right.
+   They hold on to the bottom of the height reserved for them, so a push grows the stack upwards. */
+.mv-rows {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.mv-rows .mv-group-title,
+.mv-rows .mv-body {
+  padding-inline-start: calc(var(--slots) * var(--slot));
+}
+.mv-rows .mv-body {
+  display: grid;
+  grid-template-columns: max-content minmax(max-content, 1fr) max-content max-content;
+  /* Arrows between rows run closest to them, frame brackets further out. */
+  padding-inline-end: calc(var(--arrow-room) + var(--frames) * var(--frame-slot));
+}
+.mv-rows .mv-cell {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  max-height: 4rem;
+  overflow: clip;
+  padding-block: 1.5px;
+  transition:
+    max-height 0.4s ease,
+    padding 0.4s ease,
+    opacity 0.35s;
+}
+.mv-rows .mv-cell[data-hidden] {
+  max-height: 0;
+  padding-block: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.mv-rows .mv-label {
+  padding-inline-end: 0.75rem;
+  text-align: end;
+}
+.mv-rows .mv-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 2.125rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.375rem;
+  background: var(--mv-cell);
+  padding: 0.25rem 0.75rem;
+  white-space: nowrap;
+  transition:
+    background-color 0.35s,
+    border-color 0.35s,
+    box-shadow 0.35s;
+}
+.mv-rows .mv-ascii:not(:empty) {
+  padding-inline-start: 0.625rem;
+  letter-spacing: 0.05em;
+  white-space: pre;
+}
+.mv-rows .mv-note:not(:empty) {
+  padding-inline-start: 0.75rem;
+}
+.mv-rows .mv-cell[data-color='red'] { --mv-c: var(--mv-red); }
+.mv-rows .mv-cell[data-color='green'] { --mv-c: var(--mv-green); }
+.mv-rows .mv-cell[data-color='blue'] { --mv-c: var(--mv-blue); }
+.mv-rows .mv-cell[data-color='gold'] { --mv-c: var(--mv-gold); }
+.mv-rows .mv-cell:is([data-color='red'], [data-color='green'], [data-color='blue'], [data-color='gold']) .mv-value {
+  border-color: var(--mv-c);
+  /* oklab: mixing through oklch would swing blue towards green on the warm card colour. */
+  background: color-mix(in oklab, var(--mv-c) 22%, var(--mv-cell));
+}
+.mv-rows .mv-cell[data-color='dim'] :is(.mv-label, .mv-value, .mv-ascii, .mv-note) {
+  opacity: 0.4;
+}
+/* What this step wrote keeps a mark after the animation ends. */
+.mv-rows .mv-cell[data-changed] .mv-value {
+  box-shadow: inset 3px 0 0 var(--mv-c, var(--primary));
+}
+.mv-rows .mv-cell[data-selected] .mv-value {
+  outline: 2px solid color-mix(in oklch, var(--primary) 70%, transparent);
+  outline-offset: -1px;
+}
+/* The cell the keyboard is on. A row is clipped so it can fold away, so its ring goes on the value box. */
+.mv-cell:focus-visible {
+  outline: none;
+}
+.mv-rows .mv-cell:focus-visible .mv-value {
+  outline: 3px solid var(--primary);
+  outline-offset: -1px;
+}
+
+/* Bytes: one box per byte, variables side by side. Arrows go underneath, pointer chips under those. */
+.mv-bytes .mv-body {
+  display: flex;
+  gap: 0.625rem;
+  padding-block-end: calc(var(--arrow-room) + var(--slots) * 1.75rem);
+}
+.mv-bytes .mv-cell {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+  max-width: 60rem;
+  transition:
+    max-width 0.4s ease,
+    opacity 0.35s;
+}
+.mv-bytes .mv-cell[data-hidden] {
+  max-width: 0;
+  overflow: clip;
+  opacity: 0;
+  pointer-events: none;
+}
+.mv-bytes .mv-label {
+  padding-inline-start: 0.125rem;
+}
+.mv-bytes .mv-value {
+  display: flex;
+  gap: 3px;
+}
+.mv-bytes .mv-tok {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.375rem;
+  background: var(--mv-cell);
+  padding-inline: 0.35rem;
+  transition:
+    background-color 0.35s,
+    border-color 0.35s;
+}
+.mv-bytes .mv-tok[data-color='red'] { --mv-c: var(--mv-red); }
+.mv-bytes .mv-tok[data-color='green'] { --mv-c: var(--mv-green); }
+.mv-bytes .mv-tok[data-color='blue'] { --mv-c: var(--mv-blue); }
+.mv-bytes .mv-tok[data-color='gold'] { --mv-c: var(--mv-gold); }
+.mv-bytes .mv-tok:is([data-color='red'], [data-color='green'], [data-color='blue'], [data-color='gold']) {
+  border-color: var(--mv-c);
+  background: color-mix(in oklab, var(--mv-c) 24%, var(--mv-cell));
+}
+.mv-bytes .mv-tok[data-color='dim'] {
+  opacity: 0.4;
+}
+.mv-bytes .mv-ascii,
+.mv-bytes .mv-note:empty {
+  display: none;
+}
+.mv-bytes .mv-cell[data-selected] .mv-label {
+  color: var(--primary-strong);
+}
+.mv-bytes .mv-cell:focus-visible .mv-value {
+  border-radius: 0.375rem;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* A changed token waits for its turn, then its text rises in while the box flashes. */
+@keyframes mv-rise {
+  from { opacity: 0; transform: translateY(70%); color: var(--primary-strong); }
+  60% { color: var(--primary-strong); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mv-flash {
+  from { box-shadow: 0 0 0 2px var(--primary), 0 0 0.5rem var(--primary); }
+  to { box-shadow: 0 0 0 0 transparent; }
+}
+.mv-changed .mv-t {
+  animation: mv-rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) var(--mv-delay) backwards;
+}
+.mv-bytes .mv-changed {
+  animation: mv-flash 0.7s ease-out var(--mv-delay) backwards;
+}
+
+.mv-ptr {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  border-radius: 0.375rem;
+  background: var(--mv-p);
+  box-shadow: 0 0 0.75rem color-mix(in oklch, var(--mv-p) 45%, transparent);
+  padding: 0.05rem 0.4rem;
+  font: 700 0.75rem/1.5 var(--font-mono);
+  white-space: nowrap;
+  color: #000;
+  pointer-events: none;
+  transition:
+    transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1),
+    opacity 0.25s;
+}
+.mv-ptr[data-hidden] {
+  opacity: 0;
+}
+/* A bracket beside the rows of one stack frame, with its name running down the side. */
+.mv-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.625rem;
+  border: 2px solid var(--text-muted);
+  border-inline-start: 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+  pointer-events: none;
+}
+.mv-frame span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(100% + 0.3rem);
+  writing-mode: vertical-rl;
+  text-align: center;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+/* Status line at the very bottom: its height may change without moving the buttons. */
+.mv-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 1rem;
+  min-height: 2.25rem;
+  border-top: 1px solid var(--card-border);
+  background: color-mix(in oklch, var(--card-bg) 85%, var(--page-bg));
+  padding: 0.5rem 1rem;
+  font: 0.8125rem var(--font-mono);
+  color: var(--text-muted);
+}
+.mv-inspect b {
+  color: var(--primary-strong);
+}
+.mv-hint {
+  font-family: var(--font-sans);
+}
+.mv-caption {
+  padding-inline: 1rem;
+}
+.mv-caption code {
+  border-radius: 0.375rem;
+  background: var(--primary-soft);
+  padding: 0.1rem 0.375rem;
+  font: 500 0.85em var(--font-mono);
+  color: var(--primary-strong);
+}
+.mv-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem 0.75rem;
+}
+.mv-btn {
+  flex: none;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+  padding-inline: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.mv-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.mv-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* The timeline: one segment per step, filled up to the current one. */
+.mv-track {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+}
+.mv-seg {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  height: 2.25rem;
+  cursor: pointer;
+}
+.mv-seg::before {
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--card-border);
+  transition:
+    background-color 0.3s,
+    height 0.3s;
+  content: '';
+}
+.mv-seg:hover::before {
+  background: color-mix(in oklch, var(--primary) 45%, var(--card-border));
+}
+.mv-seg[data-done]::before {
+  background: color-mix(in oklch, var(--primary) 55%, var(--card-border));
+}
+.mv-seg[aria-current]::before {
+  height: 0.5rem;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-changed,
+  .mv-changed .mv-t { animation: none; }
+  .mv-ptr,
+  .mv-cell { transition: none; }
+}
+/* Narrow diagrams (phones, the editor's preview): tighter boxes so a row of 8 bytes fits. */
+@container (max-width: 34rem) {
+  .mv-layout {
+    padding: 0.75rem;
+  }
+  .mv-rows .mv-value {
+    gap: 0.2em;
+    padding-inline: 0.4rem;
+    font-size: 0.75rem;
+  }
+  .mv-rows .mv-label {
+    padding-inline-end: 0.375rem;
+    font-size: 0.6875rem;
+  }
+  .mv-rows .mv-ascii {
+    display: none;
+  }
+  /* A note goes under its value and wraps there: beside it, it pushed the row off a phone's screen. */
+  .mv-rows .mv-body {
+    grid-template-columns: max-content minmax(min-content, 1fr);
+  }
+  .mv-rows .mv-cell {
+    max-height: 10rem;
+  }
+  .mv-rows .mv-note:not(:empty) {
+    grid-column: 2;
+    padding: 0.125rem 0 0.25rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .mv-ptr {
+    padding-inline: 0.3rem;
+    font-size: 0.6875rem;
+  }
+  .mv-bytes .mv-body {
+    gap: 0.4rem;
+  }
+  .mv-bytes .mv-tok {
+    min-width: 1.9rem;
+    height: 2.1rem;
+    padding-inline: 0.2rem;
+    font-size: 0.8125rem;
+  }
+}
+
+/* Arrows between cells: one SVG as large as the stage. It scrolls with the cells, and its arrows may run past
+   its own box. It lies behind the cells: an arrow to a group further away passes under the boxes in between. */
+.mv-stage {
+  isolation: isolate;
+}
+.mv-arrows {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.mv-arrow {
+  color: var(--text-muted);
+  transition: opacity 0.25s;
+}
+.mv-arrow[data-color='red'] { color: var(--mv-red); }
+.mv-arrow[data-color='green'] { color: var(--mv-green); }
+.mv-arrow[data-color='blue'] { color: var(--mv-blue); }
+.mv-arrow[data-color='gold'] { color: var(--mv-gold); }
+.mv-arrow[data-color='dim'] { opacity: 0.4; }
+.mv-arrow[data-hidden] { opacity: 0; }
+.mv-arrow-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mv-arrow-head {
+  fill: currentColor;
+}
+
+/* Playground. In rows the colour normally belongs to the whole cell; here every byte the input
+   wrote carries its own. A shadow instead of padding, so a coloured byte takes no extra room. */
+pwn-memory[data-via] .mv-rows .mv-tok[data-color='gold'] { --mv-c: var(--mv-gold); }
+pwn-memory[data-via] .mv-rows .mv-tok[data-color='red'] { --mv-c: var(--mv-red); }
+pwn-memory[data-via] .mv-rows .mv-tok:is([data-color='gold'], [data-color='red']) {
+  --mv-tint: color-mix(in oklab, var(--mv-c) 30%, transparent);
+  border-radius: 0.2rem;
+  background: var(--mv-tint);
+  box-shadow: 0 0 0 0.1em var(--mv-tint);
+}
+/* The NUL that the function appended on its own. */
+.mv-tok[data-nul] {
+  outline: 1.5px dashed var(--mv-c, var(--text-muted));
+  outline-offset: 1px;
+}
+/* A `when:` message takes the caption's place, in its colour. */
+.mv-caption:is([data-color='red'], [data-color='green'], [data-color='blue'], [data-color='gold']) {
+  font-weight: 600;
+}
+.mv-caption[data-color='red'] { color: var(--mv-red); }
+.mv-caption[data-color='green'] { color: var(--mv-green); }
+.mv-caption[data-color='blue'] { color: var(--mv-blue); }
+.mv-caption[data-color='gold'] { color: var(--primary-strong); }
+.mv-caption[data-color='dim'] { color: var(--text-muted); }
+
+.mv-input {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem 0.75rem;
+}
+.mv-input > * {
+  min-width: 0;
+}
+/* What the input did, in numbers. Its height is reserved for the longest text. */
+.mv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.125rem 1rem;
+  font: 0.8125rem/1.5 var(--font-mono);
+  color: var(--text-muted);
+}
+.mv-rest {
+  font-weight: 600;
+  color: var(--mv-red);
+}
+.mv-entry {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.mv-entry code {
+  font-family: var(--font-mono);
+  color: var(--primary-strong);
+}
+/* 1rem, or phones zoom into the field on focus. */
+.mv-field {
+  width: 100%;
+  height: 2.5rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+  padding-inline: 0.75rem;
+  font: 400 1rem var(--font-mono);
+  color: var(--text);
+}
+.mv-field:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.mv-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.mv-slide {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.mv-slider {
+  flex: 1;
+  min-width: 0;
+  height: 2.25rem;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* On paper: the step that is on screen, whole, without the parts only a screen can use. */
+@media print {
+  pwn-memory {
+    break-inside: avoid;
+  }
+  .mv-stage {
+    overflow: visible;
+    mask-image: none;
+  }
+  .mv-controls,
+  .mv-entry-row,
+  .mv-hint {
+    display: none;
+  }
+}

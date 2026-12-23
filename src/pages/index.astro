@@ -8,20 +8,25 @@ import { getPwnbook, getPosts } from '../lib/content';
 
 const [pwnbook, posts] = await Promise.all([getPwnbook(), getPosts()]);
 const latest = posts.slice(0, 8);
+// Every lesson in reading order: <pwn-progress> picks the first one this reader has not read.
+const lessons = pwnbook.flatMap((section) =>
+  section.lessons.map((lesson) => ({ href: `/pwnbook/${lesson.id}/`, title: lesson.data.title })),
+);
 ---
 
 <Base banner>
   <WithSidebar>
     <section class="card rise relative overflow-hidden p-6">
-      <div class="absolute -top-10 -right-10 size-40 rounded-full bg-primary opacity-15 blur-2xl"></div>
+      <div class="absolute -top-10 -right-10 size-40 rounded-full bg-primary opacity-15 blur-2xl print:hidden"></div>
       <p class="section-title flex items-center gap-2"><GraduationCap size={20} class="text-primary" /> Pwnbook</p>
-      <p class="mb-5 text-muted">เรียน Pwnable เป็นลำดับขั้น มีโจทย์ให้ลองทำทุกบท</p>
+      <p class="mb-5 text-muted">เรียน Pwnable เป็นลำดับขั้น มีโจทย์ให้ลองทำ</p>
       <div class="grid gap-3 sm:grid-cols-2">
         {
+          // With an odd number of sections the last card takes the whole row, so no slot is left empty.
           pwnbook.map((section) => (
             <a
               href={`/pwnbook/${section.lessons[0].id}/`}
-              class="group rounded-xl border border-line p-4 transition hover:border-primary hover:bg-primary-soft/40"
+              class="group rounded-xl border border-line p-4 transition hover:border-primary hover:bg-primary-soft/40 sm:last:odd:col-span-2"
             >
               <p class="font-bold group-hover:text-primary-strong">{section.data.title}</p>
               {section.data.description && <p class="mt-1 line-clamp-2 text-sm text-muted">{section.data.description}</p>}
@@ -32,6 +37,21 @@ const latest = posts.slice(0, 8);
           ))
         }
       </div>
+      {
+        lessons.length > 0 && (
+          // A returning reader gets "อ่านต่อ: …" here (src/scripts/practice.ts).
+          <pwn-progress class="mt-5">
+            <a
+              href={lessons[0].href}
+              class="btn-primary min-h-11 max-w-full text-left"
+              data-resume="เริ่มอ่านบทแรก"
+              data-lessons={JSON.stringify(lessons)}
+            >
+              เริ่มอ่านบทแรก
+            </a>
+          </pwn-progress>
+        )
+      }
     </section>
 
     {latest.map((post, i) => <PostCard post={post} index={i + 1} />)}

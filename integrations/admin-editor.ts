@@ -1,14 +1,43 @@
 import type { AstroIntegration } from 'astro';
 import type { MarkdownRenderer } from 'astro/markdown';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
-
-const run = promisify(execFile);
+import { createChecker, siteProblems } from './admin/check.ts';
+import {
+  CONTENT,
+  SECTION,
+  SLUG,
+  contentFile,
+  describe,
+  mediaFile,
+  parseEntry,
+  readEntry,
+  revOf,
+  sectionOf,
+  serialize,
+  type Frontmatter,
+  type Kind,
+} from './admin/entries.ts';
+import {
+  MEDIA_DIRS,
+  exists,
+  existsExact,
+  listFiles,
+  listMarkdown,
+  listTrash,
+  moveFile,
+  restore,
+  toPosix,
+  trash,
+  withLock,
+  writeAtomic,
+} from './admin/files.ts';
+import { committed, gitDiff, gitStatus, publish } from './admin/git.ts';
+import { HttpError, readBody, readJson, refusal, send } from './admin/http.ts';
+import { ENTRY_URL, inboundLinks, rewriteLinks, updateRedirects } from './admin/redirects.ts';
 
 type RenderMarkdown = (body: string, frontmatter: Record<string, unknown>, fileURL: URL) => Promise<{ code: string }>;
 
@@ -56,186 +85,33 @@ export default function adminEditor(): AstroIntegration {
   };
 }
 
-type Kind = 'post' | 'lesson';
-const CONTENT = { post: 'src/content/posts', lesson: 'src/content/pwnbook' } as const;
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const SECTION = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 /** Upload folder under public/images or public/downloads: lowercase path segments, so no `..`. */
 const MEDIA_DIR = /^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/;
+/** Cloudflare refuses a deploy that holds a single file larger than this. */
+const UPLOAD_LIMIT = 25 * 1024 * 1024;
+/** Served from our own origin as a page that can run script, so never taken as an upload. */
+const ACTIVE_TYPES = ['.html', '.htm', '.xhtml', '.xht', '.shtml', '.xml', '.xsl', '.xslt'];
 
-class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.statusCode = status;
-  res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(body));
-}
-
-async function readBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
-}
-
-const readJson = async <T>(req: IncomingMessage) => JSON.parse((await readBody(req)).toString('utf8')) as T;
-
-/** Resolve a repo-relative Markdown path and refuse anything outside src/content. */
-function contentFile(root: string, rel: string | null) {
-  if (!rel) throw new HttpError(400, 'missing path');
-  const abs = path.resolve(root, rel);
-  const base = path.resolve(root, 'src/content') + path.sep;
-  if (!abs.startsWith(base) || !abs.endsWith('.md')) throw new HttpError(400, `not a content file: ${rel}`);
-  return abs;
-}
-
-const toPosix = (p: string) => p.split(path.sep).join('/');
-
-function describe(root: string, abs: string) {
-  const rel = toPosix(path.relative(root, abs));
-  const kind: Kind = rel.startsWith(CONTENT.post + '/') ? 'post' : 'lesson';
-  const id = rel.slice(CONTENT[kind].length + 1, -'.md'.length);
-  return { path: rel, kind, id, url: kind === 'post' ? `/blog/${id}/` : `/pwnbook/${id}/` };
-}
-
-function splitFrontmatter(source: string) {
-  const match = FRONTMATTER.exec(source);
-  if (!match) return { frontmatter: {} as Record<string, unknown>, body: source };
-  return {
-    frontmatter: (parseYaml(match[1]) ?? {}) as Record<string, unknown>,
-    body: source.slice(match[0].length).replace(/^\r?\n/, ''),
-  };
-}
-
-async function listMarkdown(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
-  return entries.filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => path.join(e.parentPath, e.name));
-}
-
-/** "Screenshot 2026-01-01 at 10.00.png" -> "screenshot-2026-01-01-at-10-00.png" */
+/**
+ * "Screenshot 2026-01-01 at 10.00.png" -> "screenshot-2026-01-01-at-10.00.png". Dots inside the
+ * name stay: an exploit that opens `./libc.so.6` needs the download to be called that.
+ */
 function safeFileName(name: string) {
-  const ext = path.extname(name).toLowerCase().replace(/[^a-z0-9.]/g, '');
-  const stem = path
-    .basename(name, path.extname(name))
+  const safe = name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  return `${stem || 'file'}${ext}`;
+    .replace(/[^a-z0-9._]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.-]+|[.-]+$/g, '');
+  return safe || 'file';
 }
 
+/** A free name in `dir`. The counter goes before the first dot: `chall-1.tar.gz`. */
 async function uniquePath(dir: string, name: string) {
-  const ext = path.extname(name);
-  const stem = name.slice(0, name.length - ext.length);
+  const dot = name.indexOf('.');
+  const stem = dot === -1 ? name : name.slice(0, dot);
   for (let i = 0; ; i++) {
-    const candidate = path.join(dir, i ? `${stem}-${i}${ext}` : name);
+    const candidate = path.join(dir, i ? `${stem}-${i}${name.slice(stem.length)}` : name);
     if (!(await exists(candidate))) return candidate;
-  }
-}
-
-async function git(root: string, ...args: string[]) {
-  try {
-    const { stdout, stderr } = await run('git', args, { cwd: root, maxBuffer: 10 * 1024 * 1024 });
-    return `${stdout}${stderr}`.trim();
-  } catch (err) {
-    const e = err as { stdout?: string; stderr?: string; message: string };
-    throw new HttpError(500, `git ${args[0]} failed:\n${e.stdout ?? ''}${e.stderr ?? e.message}`.trim());
-  }
-}
-
-const PUBLISH_PATHS = ['src/content', 'src/settings.json', 'public/images', 'public/downloads'];
-const MEDIA_DIRS = ['public/images', 'public/downloads'];
-
-const writeEntry = (abs: string, frontmatter: Record<string, unknown>, body: string, flag?: 'wx') =>
-  fs.writeFile(
-    abs,
-    `---\n${stringifyYaml(frontmatter, { lineWidth: 0 }).trimEnd()}\n---\n\n${body.replace(/^\n+/, '')}`,
-    { encoding: 'utf8', flag },
-  );
-
-async function listFiles(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
-  return entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
-}
-
-/** Resolve a public URL like /images/x.png to its file and refuse anything outside the media folders. */
-function mediaFile(root: string, url: string | null) {
-  if (!url) throw new HttpError(400, 'missing url');
-  const abs = path.resolve(root, 'public', '.' + url);
-  const ok = MEDIA_DIRS.some((dir) => abs.startsWith(path.resolve(root, dir) + path.sep));
-  if (!ok) throw new HttpError(400, `not a media file: ${url}`);
-  return abs;
-}
-
-const exists = (file: string) =>
-  fs.access(file).then(
-    () => true,
-    () => false,
-  );
-
-interface LinkIssue {
-  /** Offset and length of the whole `[text](target)` in the body, for jumping to it. */
-  index: number;
-  length: number;
-  line: number;
-  target: string;
-  message: string;
-}
-
-/** Links and images that will not work once published: no scheme, missing file, missing page. */
-async function checkLinks(root: string, body: string): Promise<LinkIssue[]> {
-  // Blank out code (same length, so offsets hold): examples of Markdown are not links.
-  const blank = (s: string) => s.replace(/[^\n]/g, ' ');
-  const text = body
-    .replace(/^(?:> ?)* {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:> ?)* {0,3}\1[^\n]*$/gm, blank)
-    .replace(/`[^`\n]*`/g, blank);
-  const issues: LinkIssue[] = [];
-  for (const match of text.matchAll(/!?\[[^\]\n]*\]\(([^)\n]*)\)/g)) {
-    // Drop an image caption or link title, and the optional <angle brackets>.
-    const target = match[1]
-      .trim()
-      .replace(/\s+(?:"[^"]*"|'[^']*')$/, '')
-      .replace(/^<(.*)>$/, '$1');
-    const message = await linkProblem(root, target);
-    if (!message) continue;
-    issues.push({
-      index: match.index,
-      length: match[0].length,
-      line: text.slice(0, match.index).split('\n').length,
-      target,
-      message,
-    });
-  }
-  return issues;
-}
-
-async function linkProblem(root: string, target: string): Promise<string | undefined> {
-  if (!target) return 'ลิงก์ว่าง ยังไม่ได้ใส่ที่อยู่';
-  if (/^(?:https?:\/\/|mailto:|tel:|#)/.test(target)) return;
-  if (!target.startsWith('/')) {
-    return /^["']/.test(target)
-      ? 'ที่อยู่ลิงก์มีเครื่องหมายคำพูดครอบ ลบออก'
-      : 'ไม่ได้ขึ้นต้นด้วย https:// จะกลายเป็นลิงก์ภายในเว็บและเปิดไม่ได้';
-  }
-  let pathname = target.replace(/[?#].*$/, '');
-  try {
-    pathname = decodeURI(pathname);
-  } catch {
-    return 'ที่อยู่ลิงก์เข้ารหัสไม่ถูกต้อง';
-  }
-  if (/^\/(?:images|downloads)\//.test(pathname)) {
-    return (await exists(path.join(root, 'public', pathname))) ? undefined : 'ไม่พบไฟล์นี้ใน public';
-  }
-  const page = /^\/(blog|pwnbook)\/(.+?)\/?$/.exec(pathname);
-  if (page) {
-    const file = path.join(root, page[1] === 'blog' ? CONTENT.post : CONTENT.lesson, `${page[2]}.md`);
-    return (await exists(file)) ? undefined : 'ไม่มีหน้านี้ในเว็บ';
   }
 }
 
@@ -244,16 +120,20 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
   const route = `${req.method} ${url.pathname}`;
 
   try {
+    const refused = refusal(req);
+    if (refused) throw new HttpError(403, refused);
+
     switch (route) {
       case 'GET /entries': {
         const files = [
           ...(await listMarkdown(path.join(root, CONTENT.post))),
           ...(await listMarkdown(path.join(root, CONTENT.lesson))),
         ];
+        // A file whose frontmatter cannot be read is still listed, so it can be opened and fixed.
         const entries = await Promise.all(
           files.map(async (abs) => {
-            const { frontmatter } = splitFrontmatter(await fs.readFile(abs, 'utf8'));
-            return { ...describe(root, abs), frontmatter };
+            const { frontmatter, error } = parseEntry(await fs.readFile(abs, 'utf8'));
+            return { ...describe(root, abs), frontmatter, ...(error && { error: error.message }) };
           }),
         );
         const sections = parseYaml(await fs.readFile(path.join(root, 'src/content/sections.yaml'), 'utf8')) ?? [];
@@ -262,18 +142,47 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
 
       case 'GET /entry': {
         const abs = contentFile(root, url.searchParams.get('path'));
-        const { frontmatter, body } = splitFrontmatter(await fs.readFile(abs, 'utf8'));
-        return send(res, 200, { ...describe(root, abs), frontmatter, body });
+        const { rev, text, frontmatter, body, error } = await readEntry(root, abs);
+        return send(res, 200, {
+          ...describe(root, abs),
+          rev,
+          ...(error ? { raw: text, error: error.message } : { frontmatter, body }),
+        });
       }
 
       case 'PUT /entry': {
-        const input = await readJson<{ path: string; frontmatter: Record<string, unknown>; body: string }>(req);
+        const input = await readJson<{
+          path: string;
+          frontmatter?: Frontmatter;
+          body?: string;
+          /** The whole file, for one whose frontmatter is too broken for the form. */
+          raw?: string;
+          rev?: string;
+          force?: boolean;
+        }>(req);
         const abs = contentFile(root, input.path);
-        await fs.access(abs).catch(() => {
-          throw new HttpError(404, `${input.path} no longer exists`);
+        const saved = await withLock([abs], async () => {
+          const disk = await readEntry(root, abs);
+          const changed = input.rev !== disk.rev;
+          if (changed && !input.force) {
+            if (typeof input.rev !== 'string') throw new HttpError(400, 'missing rev');
+            throw new HttpError(409, 'ไฟล์นี้ถูกแก้จากที่อื่นหลังจากเปิด', { code: 'changed' });
+          }
+          const { raw, frontmatter, body } = input;
+          let text: string;
+          if (typeof raw === 'string') text = raw;
+          else if (typeof frontmatter === 'object' && frontmatter !== null && typeof body === 'string') text = serialize(frontmatter, body, disk.doc);
+          else throw new HttpError(400, 'ต้องมี frontmatter และ body หรือ raw');
+          const parsed = parseEntry(text);
+          if (parsed.text === disk.text) return { rev: disk.rev, parsed };
+          // A forced save still keeps what it replaces.
+          if (changed) await trash(root, abs, disk.bytes);
+          await writeAtomic(root, abs, parsed.text);
+          return { rev: revOf(parsed), parsed };
         });
-        await writeEntry(abs, input.frontmatter, input.body);
-        return send(res, 200, { ok: true, savedAt: Date.now() });
+        // The body's links are reported by /check while typing; here is what the form can be wrong about.
+        const problems = await createChecker(root).entryProblems(describe(root, abs), saved.parsed, false);
+        return send(res, 200, { ok: true, savedAt: Date.now(), rev: saved.rev, problems });
       }
 
       case 'POST /render': {
@@ -284,8 +193,11 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
 
       case 'POST /check': {
         const input = await readJson<{ body: string }>(req);
-        return send(res, 200, { issues: await checkLinks(root, input.body) });
+        return send(res, 200, { issues: await createChecker(root).bodyIssues(String(input.body ?? '')) });
       }
+
+      case 'GET /problems':
+        return send(res, 200, { files: await siteProblems(root) });
 
       case 'POST /entry': {
         const input = await readJson<{ kind: Kind; slug: string; title: string; section?: string }>(req);
@@ -293,21 +205,22 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         if (!input.title?.trim()) throw new HttpError(400, 'ต้องมีชื่อเรื่อง');
         let rel: string;
         let frontmatter: Record<string, unknown>;
+        const now = new Date();
+        // Local calendar date; toISOString() would give yesterday in UTC+7 mornings.
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         if (input.kind === 'lesson') {
           if (!input.section || !SECTION.test(input.section)) throw new HttpError(400, 'เลือก section ก่อน');
           rel = `${CONTENT.lesson}/${input.section}/${input.slug}.md`;
           const siblings = await listMarkdown(path.join(root, CONTENT.lesson, input.section));
           const orders = await Promise.all(
-            siblings.map(async (f) => Number(splitFrontmatter(await fs.readFile(f, 'utf8')).frontmatter.order) || 0),
+            siblings.map(async (f) => Number(parseEntry(await fs.readFile(f, 'utf8')).frontmatter.order) || 0),
           );
-          frontmatter = { title: input.title.trim(), description: '', order: Math.max(0, ...orders) + 10, draft: true };
+          frontmatter = { title: input.title.trim(), date: today, description: '', order: Math.max(0, ...orders) + 10, draft: true };
         } else {
           rel = `${CONTENT.post}/${input.slug}.md`;
-          const now = new Date();
           frontmatter = {
             title: input.title.trim(),
-            // Local calendar date; toISOString() would give yesterday in UTC+7 mornings.
-            date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+            date: today,
             description: '',
             category: 'Writeup',
             tags: [],
@@ -315,53 +228,85 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
           };
         }
         const abs = contentFile(root, rel);
-        await fs.mkdir(path.dirname(abs), { recursive: true });
-        await writeEntry(abs, frontmatter, 'เริ่มเขียนตรงนี้ได้เลย ✍️\n', 'wx').catch((err: NodeJS.ErrnoException) => {
-          throw err.code === 'EEXIST' ? new HttpError(409, `${rel} มีอยู่แล้ว`) : err;
+        await withLock([abs], async () => {
+          if (await exists(abs)) throw new HttpError(409, `${rel} มีอยู่แล้ว`);
+          await writeAtomic(root, abs, serialize(frontmatter, 'เริ่มเขียนตรงนี้ได้เลย ✍️\n'));
         });
+        await updateRedirects(root);
         return send(res, 201, describe(root, abs));
       }
 
       // Rename the slug and/or move a lesson to another section. Image URLs are absolute, so they keep working.
       case 'POST /move': {
-        const input = await readJson<{ path: string; slug?: string; section?: string }>(req);
+        const input = await readJson<{ path: string; slug?: string; section?: string; rewriteLinks?: boolean }>(req);
         const abs = contentFile(root, input.path);
         const from = describe(root, abs);
         const slug = input.slug ?? path.basename(abs, '.md');
         if (!SLUG.test(slug)) throw new HttpError(400, 'slug ใช้ได้เฉพาะ a-z, 0-9 และ -');
         let rel = `${CONTENT.post}/${slug}.md`;
         if (from.kind === 'lesson') {
-          const section = input.section ?? from.id.slice(0, from.id.lastIndexOf('/'));
+          const section = input.section ?? sectionOf(from.id);
           if (!SECTION.test(section)) throw new HttpError(400, 'section ไม่ถูกต้อง');
           rel = `${CONTENT.lesson}/${section}/${slug}.md`;
         }
         const target = contentFile(root, rel);
-        if (target !== abs) {
-          if (await exists(target)) throw new HttpError(409, `${rel} มีอยู่แล้ว`);
-          await fs.mkdir(path.dirname(target), { recursive: true });
-          await fs.rename(abs, target);
+        if (target === abs) return send(res, 200, { ...from, redirected: false, inbound: [], rewritten: [] });
+        await withLock([abs, target], async () => {
+          if (!(await exists(abs))) throw new HttpError(404, `ไม่มีไฟล์ ${from.path} แล้ว`);
+          // By its exact spelling, so `Intro.md` can become `intro.md` on a disk that ignores case.
+          if (await existsExact(target)) throw new HttpError(409, `${rel} มีอยู่แล้ว`);
+          await moveFile(abs, target);
+        });
+        const to = describe(root, target);
+        // Only an address that was on the live site needs a redirect: the last commit has it and not as a draft.
+        const head = await committed(root, from.path);
+        const published = head !== undefined && parseEntry(head).frontmatter.draft !== true;
+        const redirected = await updateRedirects(root, { from: from.url, to: to.url, published });
+        const rewritten = input.rewriteLinks ? await rewriteLinks(root, from.url, to.url) : [];
+        const inbound = input.rewriteLinks ? [] : await inboundLinks(root, from.url);
+        return send(res, 200, { ...to, redirected, inbound, rewritten });
+      }
+
+      // Point the links other entries have to a moved entry at its new address.
+      case 'POST /rewrite-links': {
+        const input = await readJson<{ from: string; to: string }>(req);
+        if (!ENTRY_URL.test(String(input.from)) || !ENTRY_URL.test(String(input.to))) {
+          throw new HttpError(400, 'from และ to ต้องเป็นที่อยู่ของบทความ เช่น /blog/my-post/');
         }
-        return send(res, 200, describe(root, target));
+        return send(res, 200, { rewritten: await rewriteLinks(root, input.from, input.to) });
       }
 
       case 'POST /duplicate': {
         const input = await readJson<{ path: string }>(req);
         const abs = contentFile(root, input.path);
-        const { frontmatter, body } = splitFrontmatter(await fs.readFile(abs, 'utf8'));
-        const target = await uniquePath(path.dirname(abs), `${path.basename(abs, '.md')}-copy.md`);
-        await writeEntry(target, { ...frontmatter, title: `${frontmatter.title ?? ''} (สำเนา)`, draft: true }, body, 'wx');
+        const { frontmatter, body, doc, error } = await readEntry(root, abs);
+        if (error) throw new HttpError(409, error.message);
+        const copy = serialize({ ...frontmatter, title: `${frontmatter.title ?? ''} (สำเนา)`, draft: true }, body, doc);
+        const dir = path.dirname(abs);
+        // The folder is locked while the name is picked, so two copies cannot pick the same one.
+        const target = await withLock([dir], async () => {
+          const free = await uniquePath(dir, `${path.basename(abs, '.md')}-copy.md`);
+          await writeAtomic(root, free, copy);
+          return free;
+        });
+        await updateRedirects(root);
         return send(res, 201, describe(root, target));
       }
 
       // Drag-and-drop ordering: rewrite `order` as 10, 20, 30… in the given sequence (or drop it with clear).
       case 'POST /reorder': {
         const input = await readJson<{ paths: string[]; clear?: boolean }>(req);
+        if (!Array.isArray(input.paths)) throw new HttpError(400, 'missing paths');
         await Promise.all(
-          input.paths.map(async (rel, i) => {
+          input.paths.map((rel, i) => {
             const abs = contentFile(root, rel);
-            const { frontmatter, body } = splitFrontmatter(await fs.readFile(abs, 'utf8'));
-            const { order: _old, ...rest } = frontmatter;
-            await writeEntry(abs, input.clear ? rest : { ...rest, order: (i + 1) * 10 }, body);
+            return withLock([abs], async () => {
+              const { frontmatter, body, doc, error } = await readEntry(root, abs);
+              // Frontmatter that cannot be read cannot be given an order; the list shows that file as broken.
+              if (error) return;
+              const { order: _old, ...rest } = frontmatter;
+              await writeAtomic(root, abs, serialize(input.clear ? rest : { ...rest, order: (i + 1) * 10 }, body, doc));
+            });
           }),
         );
         return send(res, 200, { ok: true });
@@ -369,6 +314,7 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
 
       case 'PUT /sections': {
         const { sections } = await readJson<{ sections: { id: string; title: string; description?: string }[] }>(req);
+        if (!Array.isArray(sections)) throw new HttpError(400, 'missing sections');
         const ids = new Set<string>();
         for (const s of sections) {
           if (!SECTION.test(s.id ?? '')) throw new HttpError(400, `id "${s.id}" ใช้ได้เฉพาะ a-z, 0-9, - และ / เช่น userland/heap-based`);
@@ -378,7 +324,7 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         }
         // A section that still holds lessons cannot be dropped: its lessons would vanish from the site.
         const lessons = await listMarkdown(path.join(root, CONTENT.lesson));
-        const orphan = lessons.map((f) => describe(root, f).id).find((id) => !ids.has(id.slice(0, id.lastIndexOf('/'))));
+        const orphan = lessons.map((f) => describe(root, f).id).find((id) => !ids.has(sectionOf(id)));
         if (orphan) throw new HttpError(409, `ยังมีบทเรียนอยู่ใน section ที่จะลบ (${orphan}) ย้ายหรือลบบทเรียนก่อน`);
         const out = sections.map((s, i) => ({
           id: s.id,
@@ -388,7 +334,8 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         }));
         const header =
           '# Pwnbook sections. `id` = folder under src/content/pwnbook/.\n# Edit from /admin/ → Sections (drag to reorder).\n';
-        await fs.writeFile(path.join(root, 'src/content/sections.yaml'), header + stringifyYaml(out, { lineWidth: 0 }), 'utf8');
+        const file = path.join(root, 'src/content/sections.yaml');
+        await withLock([file], () => writeAtomic(root, file, header + stringifyYaml(out, { lineWidth: 0 })));
         return send(res, 200, { sections: out });
       }
 
@@ -399,7 +346,8 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         const input = await readJson<Record<string, unknown>>(req);
         if (typeof input.title !== 'string' || !input.title.trim()) throw new HttpError(400, 'ต้องมีชื่อเว็บ');
         if (!Array.isArray(input.nav) || typeof input.author !== 'object') throw new HttpError(400, 'settings ไม่ครบ');
-        await fs.writeFile(path.join(root, 'src/settings.json'), JSON.stringify(input, null, 2) + '\n', 'utf8');
+        const file = path.join(root, 'src/settings.json');
+        await withLock([file], () => writeAtomic(root, file, JSON.stringify(input, null, 2) + '\n'));
         return send(res, 200, { ok: true });
       }
 
@@ -428,30 +376,55 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         return send(res, 200, { media: media.sort((a, b) => b.modified - a.modified) });
       }
 
-      case 'DELETE /media': {
-        await fs.rm(mediaFile(root, url.searchParams.get('url')));
-        return send(res, 200, { ok: true });
+      // Deleting moves to the trash: a file that was never committed could not be recovered from git.
+      case 'DELETE /media':
+      case 'DELETE /entry': {
+        const abs =
+          url.pathname === '/media'
+            ? mediaFile(root, url.searchParams.get('url'))
+            : contentFile(root, url.searchParams.get('path'));
+        const { id } = await withLock([abs], async () => {
+          if (!(await exists(abs))) throw new HttpError(404, 'ไม่มีไฟล์นี้แล้ว');
+          return trash(root, abs);
+        });
+        return send(res, 200, { ok: true, id });
       }
 
-      case 'DELETE /entry': {
-        const abs = contentFile(root, url.searchParams.get('path'));
-        await fs.rm(abs);
-        return send(res, 200, { ok: true });
+      case 'GET /trash':
+        return send(res, 200, { items: await listTrash(root) });
+
+      case 'POST /trash/restore': {
+        const { id } = await readJson<{ id: string }>(req);
+        const item = await restore(root, String(id), (rel) =>
+          rel.startsWith('public/') ? mediaFile(root, rel.slice('public'.length)) : contentFile(root, rel),
+        );
+        await updateRedirects(root);
+        return send(res, 200, { ok: true, path: item.path });
       }
 
       case 'POST /upload': {
-        const base = url.searchParams.get('kind') === 'image' ? 'public/images' : 'public/downloads';
+        const image = url.searchParams.get('kind') === 'image';
         const dir = url.searchParams.get('dir') ?? '';
         if (!MEDIA_DIR.test(dir)) {
           throw new HttpError(400, 'โฟลเดอร์ใช้ได้เฉพาะ a-z, 0-9, -, _ และ / เช่น pwnbook/kernel/intro');
         }
         const name = safeFileName(url.searchParams.get('name') ?? 'file');
-        const publicDir = path.join(root, base, dir);
-        await fs.mkdir(publicDir, { recursive: true });
-        const target = await uniquePath(publicDir, name);
-        const data = await readBody(req);
+        const ext = path.extname(name);
+        if (ACTIVE_TYPES.includes(ext) || (ext === '.svg' && !image)) {
+          throw new HttpError(400, `ไม่รับไฟล์ ${ext} เพราะเปิดบนเว็บแล้วรัน script ได้ ให้ zip ก่อนอัป`);
+        }
+        const data = await readBody(
+          req,
+          UPLOAD_LIMIT,
+          'ไฟล์ใหญ่เกิน 25 MiB ซึ่ง Cloudflare ไม่รับ ให้อัปขึ้น GitHub Releases แล้วใส่ลิงก์แทน',
+        );
         if (data.length === 0) throw new HttpError(400, 'empty upload');
-        await fs.writeFile(target, data);
+        const publicDir = path.join(root, image ? 'public/images' : 'public/downloads', dir);
+        const target = await withLock([publicDir], async () => {
+          const free = await uniquePath(publicDir, name);
+          await writeAtomic(root, free, data);
+          return free;
+        });
         return send(res, 201, {
           url: '/' + toPosix(path.relative(path.join(root, 'public'), target)),
           name: path.basename(target),
@@ -459,37 +432,28 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         });
       }
 
-      case 'GET /git': {
-        const [branch, status] = await Promise.all([
-          git(root, 'rev-parse', '--abbrev-ref', 'HEAD'),
-          git(root, '-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all', '--', ...PUBLISH_PATHS),
-        ]);
-        // git() trims the output, so the first line may have lost its leading status column: parse loosely.
-        const changes = status
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => /^\s*(\S+)\s+(.*)$/.exec(line)!)
-          .map(([, code, file]) => ({ code, path: file }));
-        return send(res, 200, { branch, changes });
-      }
+      case 'GET /git':
+        return send(res, 200, await gitStatus(root, url.searchParams.get('fetch') === '1'));
+
+      case 'GET /git/diff':
+        return send(res, 200, await gitDiff(root, url.searchParams.get('path')));
 
       case 'POST /publish': {
-        const { message } = await readJson<{ message: string }>(req);
-        if (!message?.trim()) throw new HttpError(400, 'ต้องมีข้อความ commit');
-        const log: string[] = [];
-        log.push(await git(root, 'add', '--all', '--', ...PUBLISH_PATHS));
-        const staged = await git(root, 'diff', '--cached', '--name-only');
-        if (!staged) throw new HttpError(400, 'ไม่มีอะไรเปลี่ยนแปลง');
-        log.push(await git(root, 'commit', '-m', message.trim()));
-        log.push(await git(root, 'push'));
-        return send(res, 200, { ok: true, log: log.filter(Boolean).join('\n') });
+        const input = await readJson<{ message?: string; ignoreProblems?: boolean }>(req);
+        if (!input.ignoreProblems) {
+          const files = (await siteProblems(root)).filter((file) => file.problems.some((p) => p.level === 'error'));
+          if (files.length) throw new HttpError(422, 'มีไฟล์ที่ทำให้ build พังหรือลิงก์เสีย แก้ก่อน publish', { code: 'problems', files });
+        }
+        // One publish at a time: two would race on the index.
+        const done = await withLock([path.join(root, '.git')], () => publish(root, String(input.message ?? '').trim()));
+        return send(res, 200, { ok: true, ...done });
       }
 
       default:
         throw new HttpError(404, `no route ${route}`);
     }
   } catch (err) {
-    if (err instanceof HttpError) return send(res, err.status, { error: err.message });
+    if (err instanceof HttpError) return send(res, err.status, { error: err.message, ...err.extra });
     throw err;
   }
 }

@@ -3,8 +3,8 @@ import ProfileCard from './ProfileCard.astro';
 import SideWidgets from './SideWidgets.astro';
 ---
 
-<div class="grid gap-4 lg:grid-cols-[17.5rem_1fr]">
-  <aside class="order-2 space-y-4 lg:order-1">
+<div class="grid gap-4 lg:grid-cols-[17.5rem_1fr] print:block">
+  <aside class="order-2 space-y-4 lg:order-1 print:hidden">
     <div class="space-y-4 lg:sticky lg:top-24">
       <ProfileCard />
       <SideWidgets />

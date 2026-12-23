@@ -1,5 +1,5 @@
 {
-  "title": "Pwnarealm",
+  "title": "PwnArEalm",
   "tagline": "Acknowledge your memory and Own the flow.",
   "description": "เว็บรวบรวมเนื้อหา pwnable ภาษาไทย ตั้งแต่ buffer overflow ง่าย ๆ จนจบ kernel exploitation ",
   "heroPrompt": "$ ./pwnarealm --learn",

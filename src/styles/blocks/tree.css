@@ -1,0 +1,109 @@
+/* ---------------------------------------------------------------------------
+ * ```tree file listings (src/lib/blocks/tree.ts).
+ * ------------------------------------------------------------------------ */
+/* Rows have their own inset for the hover background; with it the icons line up with the title bar. */
+.tr-tree {
+  overflow-x: auto;
+  padding: 0.75rem 0.625rem;
+  font: 0.8125rem/1.5 var(--font-mono);
+}
+@container (max-width: 34rem) {
+  .tr-tree {
+    padding-inline: 0.375rem;
+  }
+}
+.tr-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The guide line of a folder, standing in for the │ of the text form. */
+.tr-tree ul ul {
+  margin-inline-start: 0.8rem;
+  border-inline-start: 1px solid var(--card-border);
+  padding-inline-start: 0.5rem;
+}
+.tr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  border-radius: 0.375rem;
+  padding: 0.15rem 0.375rem;
+}
+summary.tr-row {
+  cursor: pointer;
+  list-style: none;
+}
+summary.tr-row::-webkit-details-marker {
+  display: none;
+}
+summary.tr-row:hover {
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+}
+summary.tr-row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.tr-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 1.2;
+  color: var(--text-muted);
+}
+.tr-dir > .tr-row .tr-icon,
+.tr-dir > details > .tr-row .tr-icon {
+  fill: color-mix(in oklch, var(--primary) 30%, transparent);
+  color: var(--primary-strong);
+}
+/* A folded folder goes pale, which reads without a second icon. */
+.tr-dir > details:not([open]) > .tr-row .tr-icon {
+  fill: none;
+}
+.tr-name {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.tr-dir > .tr-row .tr-name,
+.tr-dir > details > .tr-row .tr-name {
+  font-weight: 700;
+}
+.tr-dir > details:not([open]) > .tr-row .tr-name::after {
+  font-weight: 400;
+  color: var(--text-muted);
+  content: ' …';
+}
+/* A coloured name, or with #dim a muted one, in the ink of its colour (base.css). */
+.tr-row[data-color] .tr-name {
+  color: var(--ink);
+}
+.tr-row[data-color]:not([data-color='dim']) .tr-name {
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--c) 18%, transparent);
+  padding-inline: 0.3rem;
+  font-weight: 700;
+}
+.tr-note {
+  min-width: 0;
+  font-family: var(--font-sans);
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+.tr-note::before {
+  content: '# ';
+  opacity: 0.6;
+}
+.tr-count {
+  margin: 0.5rem 0 0;
+  padding-inline: 0.375rem;
+  color: var(--text-muted);
+}
+@media print {
+  .tr-tree {
+    overflow: visible;
+  }
+}

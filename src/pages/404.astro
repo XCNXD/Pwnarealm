@@ -2,10 +2,15 @@
 import Base from '../layouts/Base.astro';
 ---
 
-<Base title="404">
+<Base title="ไม่พบหน้านี้" noindex>
   <div class="card rise mx-auto max-w-xl p-10 text-center">
-    <p class="font-mono text-6xl font-extrabold text-primary">SIGSEGV</p>
-    <p class="mt-4 text-lg">Segmentation fault (core dumped): ไม่พบหน้านี้</p>
-    <a href="/" class="btn-primary mt-6">กลับหน้าแรก</a>
+    <p class="font-mono text-6xl font-extrabold text-primary-strong" aria-hidden="true">SIGSEGV</p>
+    <h1 class="mt-4 text-lg">Segmentation fault (core dumped): ไม่พบหน้านี้</h1>
+    <p class="mt-2 text-sm text-muted">ลิงก์อาจเก่าหรือพิมพ์ผิด ลองเริ่มจากหน้าเหล่านี้</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-2">
+      <a href="/" class="btn-primary">กลับหน้าแรก</a>
+      <a href="/pwnbook/" class="btn-ghost border border-line">Pwnbook</a>
+      <a href="/search/" class="btn-ghost border border-line" data-search-open>ค้นหา</a>
+    </div>
   </div>
 </Base>

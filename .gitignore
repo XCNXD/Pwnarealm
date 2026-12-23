@@ -20,5 +20,8 @@ Thumbs.db
 .vscode/
 .idea/
 
+# files deleted or overwritten in /admin/, kept for restore
+.admin-trash/
+
 # old Next.js site (kept on the legacy-nextjs branch)
 .next/

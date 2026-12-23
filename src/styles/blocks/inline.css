@@ -1,0 +1,297 @@
+/* ---------------------------------------------------------------------------
+ * Reader features inside running text (src/scripts/reader.ts): headings that link to themselves,
+ * hex values that explain themselves, images that open large, and code blocks grouped into tabs.
+ * ------------------------------------------------------------------------ */
+
+/*
+ * The "#" at the end of a heading (src/lib/markdown/headings.ts): a link to that heading, which a
+ * click also copies. Drawn here, because the link itself must hold no text. It shows while the
+ * heading is pointed at or the link has focus, and always where nothing can hover.
+ */
+.prose-pwn .heading-anchor {
+  margin-inline-start: 0.375rem;
+  border-radius: 0.25rem;
+  padding-inline: 0.125rem;
+  font-weight: 400;
+  text-decoration: none;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.prose-pwn .heading-anchor > span::before {
+  content: '#';
+}
+.prose-pwn :is(h1, h2, h3, h4, h5, h6):hover > .heading-anchor,
+.prose-pwn .heading-anchor:is(:focus-visible, [data-copied]) {
+  opacity: 1;
+}
+.prose-pwn .heading-anchor:hover {
+  color: var(--primary-strong);
+}
+.prose-pwn .heading-anchor:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+/* Set by the script for a moment after the address has been copied. */
+.prose-pwn .heading-anchor[data-copied] {
+  color: var(--blk-green-ink);
+}
+.prose-pwn .heading-anchor[data-copied] > span::before {
+  content: '✓';
+}
+@media (hover: none) {
+  .prose-pwn .heading-anchor {
+    opacity: 1;
+  }
+}
+
+/* A wide table scrolls sideways inside the article and takes focus for that (src/lib/markdown/accessible.ts). */
+.prose-pwn table:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* `0x401136`: a dotted underline says there is more to see. */
+.prose-pwn code.hx {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+.prose-pwn code.hx:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+/* One popup for the whole page, placed above or below the value it describes. */
+.hx-pop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.125rem 0.75rem;
+  max-width: calc(100vw - 1rem);
+  border: 1px solid var(--card-border);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.25);
+  padding: 0.5rem 0.75rem;
+  font: 0.8125rem/1.5 var(--font-mono);
+  font-variant-ligatures: none;
+  color: var(--text);
+  pointer-events: none;
+}
+.hx-pop[hidden] {
+  display: none;
+}
+.hx-pop > span:nth-child(odd) {
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+}
+.hx-pop > span:nth-child(even) {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Images open large on click, unless the image is itself a link. */
+.prose-pwn img:not(a img) {
+  cursor: zoom-in;
+}
+.zoom {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  background: none;
+  padding: 3.25rem 0.75rem 0.75rem;
+  color: #fff;
+  cursor: zoom-out;
+}
+/* The image gets all the room the caption leaves. */
+.zoom[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 0.75rem;
+  animation: zoom-in 0.2s ease-out;
+}
+.zoom > div {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+}
+.zoom::backdrop {
+  background: rgb(0 0 0 / 0.85);
+}
+@keyframes zoom-in {
+  from { opacity: 0; transform: scale(0.97); }
+}
+/* The script sets the width; the limits hold until it has, and for an image it could not measure. */
+.zoom img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 0.5rem;
+  /* A transparent diagram keeps the background it was drawn for: the page's. */
+  background: var(--card-bg);
+  object-fit: contain;
+}
+.zoom > p {
+  max-width: 46rem;
+  margin: 0;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.zoom > p:empty {
+  display: none;
+}
+.zoom > p a {
+  text-decoration: underline;
+}
+.zoom > p code {
+  border-radius: 0.375rem;
+  background: rgb(255 255 255 / 0.15);
+  padding: 0.1rem 0.375rem;
+  font: 500 0.85em var(--font-mono);
+}
+.zoom > button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.75rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.zoom > button:hover {
+  background: rgb(255 255 255 / 0.25);
+}
+.zoom > button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Tabs: fences with tab="ชื่อ". Each <pwn-tab> is a panel; neighbours share the tab list built above the first. */
+pwn-tab {
+  display: block;
+  margin-block: 0 1.5rem;
+}
+pwn-tab[hidden] {
+  display: none;
+}
+.prose-pwn pwn-tab > :first-child {
+  margin-top: 0;
+}
+.prose-pwn pwn-tab > :last-child {
+  margin-bottom: 0;
+}
+/* The name of a panel, for where the panels stay stacked, each under its name: without JavaScript, and on paper. */
+pwn-tab::before {
+  display: none;
+  width: max-content;
+  max-width: 100%;
+  margin-bottom: 0.5rem;
+  border-bottom: 2px solid var(--primary);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--primary-strong);
+  content: attr(name);
+}
+pwn-tab:not(:defined) {
+  margin-top: 1.5rem;
+}
+pwn-tab:not(:defined)::before {
+  display: block;
+}
+/* With JavaScript, the moment before the script runs already shows only the first panel, so nothing jumps. */
+@media (scripting: enabled) {
+  pwn-tab:not(:defined) + pwn-tab:not(:defined) {
+    display: none;
+  }
+}
+.tab-list {
+  display: flex;
+  gap: 0.25rem;
+  margin-block: 1.5rem 0.5rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--card-border);
+  scrollbar-width: none;
+}
+.tab-list > button {
+  flex: none;
+  border-radius: 0.5rem 0.5rem 0 0;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.tab-list > button:hover {
+  background: var(--primary-soft);
+  color: var(--text);
+}
+.tab-list > button[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--primary);
+  color: var(--primary-strong);
+}
+.tab-list > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose-pwn .heading-anchor { transition: none; }
+  .zoom[open] { animation: none; }
+  .tab-list > button { transition: none; }
+}
+/* No popup and no large view without the script, so nothing should promise one. */
+@media (scripting: none) {
+  .prose-pwn code.hx {
+    text-decoration: none;
+    cursor: auto;
+  }
+  .prose-pwn img:not(a img) {
+    cursor: auto;
+  }
+}
+@media print {
+  .prose-pwn .heading-anchor,
+  .tab-list {
+    display: none;
+  }
+  .prose-pwn code.hx {
+    text-decoration: none;
+  }
+  /* Every panel of a tab set, each under its name. */
+  pwn-tab {
+    margin-top: 1.5rem;
+  }
+  pwn-tab::before {
+    display: block;
+  }
+  /*
+   * The panels that were not open carry `hidden`, which the page's reset keeps hidden with
+   * !important from its base layer. Among important rules an earlier layer wins, and theme is
+   * the one before base.
+   */
+  @layer theme {
+    pwn-tab[hidden] {
+      display: block !important;
+    }
+  }
+}

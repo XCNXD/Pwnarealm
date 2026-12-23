@@ -1,0 +1,130 @@
+# ศัพท์ที่ชี้แล้วเห็นความหมายในทุกหน้า และรวมอยู่ที่ /glossary/
+# id: ใช้ใน [[id]] · term: ชื่อที่โชว์ · aliases: คำอื่นที่หมายถึงสิ่งเดียวกัน
+# short: ความหมายสั้น ๆ ใช้ `code` และ [ลิงก์](/...) ได้ · link: บทที่อธิบายละเอียด
+- id: aslr
+  term: ASLR
+  aliases: [Address Space Layout Randomization]
+  short: ระบบปฏิบัติการสุ่มตำแหน่งของ stack, heap และ library ใหม่ทุกครั้งที่รัน ทำให้เดา address ล่วงหน้าไม่ได้
+  link: /pwnbook/userland/stack-based/pie/
+- id: base-address
+  term: base address
+  short: address แรกที่ไฟล์ถูกโหลดลง memory ตำแหน่งอื่นในไฟล์คือ base + offset เสมอ
+  link: /pwnbook/userland/stack-based/pie/
+- id: buffer-overflow
+  term: buffer overflow
+  aliases: [BOF, stack overflow]
+  short: เขียนข้อมูลยาวเกินขนาด buffer จนล้นไปทับข้อมูลที่อยู่ติดกัน
+  link: /pwnbook/userland/stack-based/buffer-overflow/
+- id: calling-convention
+  term: calling convention
+  short: ข้อตกลงว่าส่ง argument ผ่านไหน บน Linux x86-64 คือ `rdi` `rsi` `rdx` `rcx` `r8` `r9` แล้วค่อยลง stack ค่าที่คืนอยู่ใน `rax`
+- id: canary
+  term: canary
+  aliases: [stack canary]
+  short: ค่าสุ่มที่วางไว้ก่อน saved rbp ถ้าค่าเปลี่ยนตอนจบฟังก์ชัน โปรแกรมจะหยุดทันที ใช้จับการล้นของ stack
+- id: control-flow
+  term: control flow
+  short: ลำดับคำสั่งที่โปรแกรมจะรัน คุม `rip` ได้ก็คุม control flow ได้
+- id: gadget
+  term: gadget
+  aliases: [ROP gadget]
+  short: คำสั่งสั้น ๆ ที่มีอยู่แล้วในโปรแกรมและจบด้วย `ret` เอามาต่อกันเป็น ROP chain
+  link: /pwnbook/userland/stack-based/rop/
+- id: got
+  term: GOT
+  aliases: [Global Offset Table]
+  short: ตารางที่เก็บ address จริงของฟังก์ชันใน library โปรแกรมกระโดดผ่านตารางนี้ เขียนทับได้ก็เปลี่ยนปลายทางได้
+- id: heap
+  term: heap
+  short: พื้นที่ memory ที่ขอใช้ตอนรันด้วย `malloc` และคืนด้วย `free`
+- id: kernel-panic
+  term: kernel panic
+  short: kernel เจอข้อผิดพลาดที่ไปต่อไม่ได้ ทั้งเครื่องจึงหยุด ต่างจากโปรแกรมทั่วไปที่ตายแค่ตัวเดียว
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: leak
+  term: leak
+  aliases: [info leak]
+  short: ทำให้โปรแกรมเผยค่าใน memory ออกมา เช่น address ของ library เพื่อเอาไปคำนวณตำแหน่งอื่น
+- id: libc
+  term: libc
+  aliases: [glibc]
+  short: library มาตรฐานของภาษา C มีทั้ง `system` และข้อความ `/bin/sh` จึงเป็นเป้าหมายยอดนิยม
+- id: little-endian
+  term: little endian
+  aliases: [little-endian]
+  short: เก็บ byte ท้ายสุดก่อน เช่น `0x401136` อยู่ใน memory เป็น `36 11 40`
+- id: lpe
+  term: LPE
+  aliases: [Local Privilege Escalation, Privilege Escalation]
+  short: ยกระดับสิทธิ์บนเครื่องที่เข้าถึงได้อยู่แล้ว เช่น จาก user ธรรมดาเป็น root
+- id: mitigation
+  term: mitigation
+  short: กลไกที่ทำให้โจมตีช่องโหว่ได้ยากขึ้น เช่น NX, canary, PIE ไม่ได้แก้ตัวช่องโหว่เอง
+- id: nx
+  term: NX
+  aliases: [No-eXecute, DEP]
+  short: ห้ามรันโค้ดในพื้นที่ที่เขียนได้ เช่น stack ทำให้วาง shellcode แล้วกระโดดไปรันไม่ได้
+  link: /pwnbook/userland/stack-based/ret2stack/
+- id: offset
+  term: offset
+  short: ระยะห่างเป็น byte จากจุดอ้างอิง เช่น จากต้น buffer ถึง return address
+- id: payload
+  term: payload
+  short: ข้อมูลที่เราส่งเข้าไปเพื่อให้ช่องโหว่ทำงานตามที่ต้องการ
+- id: pie
+  term: PIE
+  aliases: [Position Independent Executable]
+  short: คอมไพล์ให้โปรแกรมโหลดที่ตำแหน่งไหนก็ได้ พอใช้คู่กับ ASLR ตำแหน่งโค้ดของโปรแกรมจะเปลี่ยนทุกครั้งที่รัน
+  link: /pwnbook/userland/stack-based/pie/
+- id: plt
+  term: PLT
+  aliases: [Procedure Linkage Table]
+  short: โค้ดสั้น ๆ ที่โปรแกรมใช้เรียกฟังก์ชันใน library โดยกระโดดไปยัง address ที่เก็บใน GOT
+- id: pwntools
+  term: pwntools
+  short: library ของ Python สำหรับเขียน exploit มี `p64` `process` `remote` `ELF` ให้ใช้
+- id: race-condition
+  term: race condition
+  short: ผลลัพธ์เปลี่ยนตามว่าใครทำงานก่อน ถ้าแทรกจังหวะได้ก็ทำให้โปรแกรมใช้ข้อมูลผิดชุด
+- id: rce
+  term: RCE
+  aliases: [Remote Code Execution]
+  short: รันโค้ดบนเครื่องเป้าหมายจากระยะไกล
+- id: relro
+  term: RELRO
+  short: ทำให้ GOT อ่านได้อย่างเดียว แบบ Full ปิดการเขียนทับ GOT ทั้งหมด แบบ Partial ยังเขียนบางส่วนได้
+- id: return-address
+  term: return address
+  short: address ที่ `call` เก็บไว้บน stack เพื่อให้ `ret` รู้ว่าต้องกลับไปที่ไหน
+  link: /pwnbook/userland/stack-based/ret2win/
+- id: rop
+  term: ROP
+  aliases: [Return Oriented Programming, ROP chain]
+  short: ต่อ gadget หลายตัวบน stack ให้ `ret` พาไปทีละตัว ใช้เมื่อรัน shellcode ไม่ได้
+  link: /pwnbook/userland/stack-based/rop/
+- id: saved-rbp
+  term: saved rbp
+  short: ค่า `rbp` ของฟังก์ชันที่เรียกเรามา เก็บไว้บน stack ก่อนถึง return address
+- id: shellcode
+  term: shellcode
+  short: คำสั่งเครื่องชุดสั้น ๆ ที่ใส่เข้าไปรันเอง ส่วนใหญ่เปิด shell ให้
+  link: /pwnbook/userland/stack-based/ret2stack/
+- id: stack
+  term: stack
+  short: พื้นที่ memory ของแต่ละฟังก์ชัน เก็บตัวแปร, saved rbp และ return address โตจาก address สูงลงต่ำ
+- id: stack-frame
+  term: stack frame
+  short: ช่วงของ stack ที่เป็นของฟังก์ชันหนึ่ง อยู่ระหว่าง `rsp` กับ return address
+- id: syscall
+  term: syscall
+  aliases: [system call]
+  short: วิธีที่โปรแกรมขอให้ kernel ทำงานแทน เช่น อ่านไฟล์หรือสร้าง process
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: uaf
+  term: use-after-free
+  aliases: [UAF]
+  short: ใช้ pointer ต่อหลังจาก `free` ไปแล้ว ถ้ามีของใหม่มาอยู่ที่เดิม โปรแกรมจะอ่านหรือเขียนผิดชิ้น
+- id: userspace
+  term: userspace
+  aliases: [user space, userland]
+  short: ฝั่งที่โปรแกรมทั่วไปทำงาน แตะ hardware หรือ memory ของ kernel ตรง ๆ ไม่ได้

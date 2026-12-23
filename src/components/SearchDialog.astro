@@ -1,0 +1,29 @@
+---
+import X from '@lucide/astro/icons/x';
+---
+
+<!--
+  Opened by Ctrl+K, "/" and the navbar's search button (./search.ts). Persisted, so the search box
+  that Pagefind builds in it on first use is still there after a client-side navigation.
+  The padding is on the inner box: a click on the dialog element itself is then a click on the backdrop.
+-->
+<dialog
+  id="search-dialog"
+  aria-labelledby="search-dialog-title"
+  transition:persist="search-dialog"
+  class="m-auto mt-[8vh] max-h-[80vh] print:hidden w-[min(44rem,calc(100vw-1.5rem))] max-w-none overflow-y-auto overscroll-contain rounded-2xl border border-line bg-card text-ink shadow-2xl backdrop:bg-black/60"
+>
+  <div class="p-4 sm:p-6">
+    <div class="mb-3 flex items-center justify-between gap-4">
+      <h2 id="search-dialog-title" class="section-title !mb-0">ค้นหา</h2>
+      <form method="dialog">
+        <button class="icon-btn" aria-label="ปิดหน้าต่างค้นหา"><X size={20} aria-hidden="true" /></button>
+      </form>
+    </div>
+    <div data-search-host class="min-h-24 text-sm text-muted"></div>
+  </div>
+</dialog>
+
+<script>
+  import './search';
+</script>

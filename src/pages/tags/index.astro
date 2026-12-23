@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import WithSidebar from '../../components/WithSidebar.astro';
+import TermIndex from '../../components/TermIndex.astro';
+import { getPosts, tagsOf } from '../../lib/content';
+
+const tags = tagsOf(await getPosts());
+---
+
+<Base title="แท็ก" description="แท็กทั้งหมดของบทความใน Blog">
+  <WithSidebar>
+    <TermIndex title="แท็ก" base="/tags/" terms={tags} prefix="#" />
+  </WithSidebar>
+</Base>

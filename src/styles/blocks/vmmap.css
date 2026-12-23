@@ -1,0 +1,176 @@
+/* ---------------------------------------------------------------------------
+ * ```vmmap memory maps (src/lib/blocks/vmmap.ts, src/scripts/vmmap.ts).
+ * ------------------------------------------------------------------------ */
+.vm-map {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+/* The same colours a gdb session uses for addresses: stack, heap, code, libraries. */
+.vm-group {
+  --c: var(--text-muted);
+  --ink: var(--text-muted);
+  display: grid;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+.vm-group[data-kind='stack'] { --c: var(--blk-gold); --ink: var(--blk-gold-ink); }
+.vm-group[data-kind='heap'] { --c: var(--blk-blue); --ink: var(--blk-blue-ink); }
+.vm-group[data-kind='code'] { --c: var(--blk-red); --ink: var(--blk-red-ink); }
+.vm-group[data-kind='lib'] { --c: var(--blk-violet); --ink: var(--blk-violet-ink); }
+.vm-name {
+  overflow-wrap: anywhere;
+  font: 700 0.8125rem/1.4 var(--font-mono);
+  color: var(--ink);
+}
+.vm-unnamed {
+  font: 400 0.8125rem/1.4 var(--font-sans);
+  color: var(--text-muted);
+}
+/* With room to spare the file name sits beside its regions instead of above them. */
+@container (min-width: 40rem) {
+  .vm-group {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+  .vm-name {
+    padding-top: 0.5rem;
+    text-align: end;
+  }
+}
+
+.vm-regions {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.vm-region {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  /* --vm-grow is log2 of the size in pages, set per region. */
+  min-height: calc(2.125rem + var(--vm-grow) * 0.14rem);
+  border-inline-start: 3px solid var(--c);
+  background: color-mix(in oklab, var(--c) 13%, var(--card-bg));
+  padding: 0.25rem 0.625rem;
+  font: 0.8125rem/1.4 var(--font-mono);
+  color: var(--text);
+}
+.vm-region:first-child {
+  border-start-end-radius: 0.5rem;
+}
+.vm-region:last-child {
+  border-end-end-radius: 0.5rem;
+}
+.vm-region[data-wx] {
+  box-shadow: inset 0 0 0 1px var(--blk-red);
+}
+
+.vm-perms {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.vm-perm {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border: 1px solid var(--card-border);
+  border-radius: 0.25rem;
+  line-height: 1;
+  color: var(--text-muted);
+}
+.vm-perm[data-on] {
+  border-color: var(--c);
+  background: color-mix(in oklab, var(--c) 30%, var(--card-bg));
+  font-weight: 700;
+  color: var(--text);
+}
+/* The two addresses stay on one line while they fit, and break between them when they do not. */
+.vm-range {
+  display: inline-flex;
+  flex-wrap: wrap;
+  white-space: pre;
+}
+.vm-dash,
+.vm-size {
+  color: var(--text-muted);
+}
+.vm-note {
+  min-width: 0;
+  font-family: var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.vm-flag {
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--blk-red) 18%, transparent);
+  padding: 0.05rem 0.5rem;
+  font: 600 0.75rem/1.5 var(--font-sans);
+  color: var(--blk-red-ink);
+}
+/* A marked address: the name, where it is now, and its offset, which never changes. */
+.vm-mark {
+  --c: var(--primary);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  border: 1px solid var(--c);
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--c) 16%, var(--card-bg));
+  padding: 0.05rem 0.5rem;
+}
+.vm-mark-name {
+  font-weight: 700;
+}
+.vm-offset {
+  color: var(--text-muted);
+}
+
+.vm-gap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: pre;
+  color: var(--text-muted);
+}
+.vm-gap[hidden] {
+  display: none;
+}
+.vm-gap::before,
+.vm-gap::after {
+  flex: 1;
+  border-top: 1px dashed var(--card-border);
+  content: '';
+}
+
+@keyframes vm-flash {
+  from {
+    background: color-mix(in oklch, var(--primary) 60%, transparent);
+  }
+}
+.vm-addr {
+  border-radius: 0.2rem;
+}
+.vm-addr[data-moved] {
+  animation: vm-flash 0.9s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-addr[data-moved] {
+    animation: none;
+  }
+}
+/* Narrow cards: the same inset as the title bar, and on a phone smaller digits so a range fits. */
+@container (max-width: 34rem) {
+  .vm-map {
+    padding: 0.75rem;
+  }
+}
+@container (max-width: 26rem) {
+  .vm-region {
+    font-size: 0.75rem;
+  }
+}

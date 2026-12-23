@@ -1,12 +1,13 @@
 ---
 import { render } from 'astro:content';
+import Check from '@lucide/astro/icons/check';
 import ChevronRight from '@lucide/astro/icons/chevron-right';
 import Base from '../../layouts/Base.astro';
 import PwnbookNav from '../../components/PwnbookNav.astro';
 import Toc from '../../components/Toc.astro';
 import LessonPager from '../../components/LessonPager.astro';
 import ArticleExtras from '../../components/ArticleExtras.astro';
-import { formatDate, getPwnbook, readingStats, summaryOf, type Lesson, type Section } from '../../lib/content';
+import { authorOf, formatDate, getPwnbook, isoDay, readingStats, summaryOf, type Lesson, type Section } from '../../lib/content';
 import { outline } from '../../lib/outline';
 
 export async function getStaticPaths() {
@@ -34,13 +35,29 @@ const { Content, headings } = await render(lesson);
 const { minutes } = readingStats(lesson.body);
 const position = section.lessons.indexOf(lesson) + 1;
 const summary = summaryOf(lesson);
+const author = authorOf(lesson);
 const toc = outline(headings);
 const hasToc = toc.length >= 2;
 const disclosure =
   'flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 ---
 
-<Base title={lesson.data.title} description={summary.description} image={summary.image} reader>
+<Base
+  title={lesson.data.title}
+  description={summary.description}
+  image={summary.image}
+  reader
+  article={{
+    type: 'TechArticle',
+    published: lesson.data.date,
+    modified: lesson.data.updated,
+    author,
+    trail: [
+      { name: 'Pwnbook', href: '/pwnbook/' },
+      { name: section.data.title, href: `/pwnbook/#section-${section.id}` },
+    ],
+  }}
+>
   <div class:list={['book-shell', hasToc && 'has-toc']}>
     <aside class="book-lessons book-rail" aria-label="รายการบทเรียน">
       <PwnbookNav sections={sections} current={lesson.id} heading />
@@ -48,21 +65,29 @@ const disclosure =
 
     <article>
       <header id="lesson-top" class="scroll-mt-24">
-        <nav aria-label="Breadcrumb" class="flex flex-wrap items-baseline gap-x-2 text-sm leading-6 text-muted">
-          <a href="/pwnbook/" class="underline-offset-4 hover:text-ink hover:underline">Pwnbook</a>
+        <nav aria-label="Breadcrumb" class="flex flex-wrap items-baseline gap-x-2 text-sm leading-6 text-muted print:hidden">
+          <a href="/pwnbook/" class="underline underline-offset-4 hover:text-ink">Pwnbook</a>
           <span aria-hidden="true">/</span>
-          <a href={`/pwnbook/#section-${section.id}`} class="underline-offset-4 hover:text-ink hover:underline">{section.data.title}</a>
+          <a href={`/pwnbook/#section-${section.id}`} class="underline underline-offset-4 hover:text-ink">{section.data.title}</a>
         </nav>
         <h1 class="mt-3 text-[2rem] leading-[1.25] font-bold [overflow-wrap:anywhere] sm:text-[2.5rem] sm:leading-[1.2]">
           {lesson.data.title}
         </h1>
         <p class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-6 text-muted">
           <span class="font-semibold text-ink">บทที่ {position} จาก {section.lessons.length}</span>
+          {author.guest && <span>โดย {author.url ? <a href={author.url} class="underline underline-offset-4 hover:text-ink">{author.name}</a> : author.name}</span>}
           <span>อ่านประมาณ {minutes} นาที</span>
+          {
+            lesson.data.date && (
+              <span>
+                โพสต์ <time datetime={isoDay(lesson.data.date)}>{formatDate(lesson.data.date)}</time>
+              </span>
+            )
+          }
           {
             lesson.data.updated && (
               <span>
-                อัปเดต <time datetime={lesson.data.updated.toISOString().slice(0, 10)}>{formatDate(lesson.data.updated)}</time>
+                อัปเดต <time datetime={isoDay(lesson.data.updated)}>{formatDate(lesson.data.updated)}</time>
               </span>
             )
           }
@@ -88,11 +113,18 @@ const disclosure =
         }
       </div>
 
-      <div class="prose-pwn mt-8" data-pagefind-body>
+      <div class="prose-pwn mt-8" data-pagefind-body data-pagefind-filter="ประเภท:Pwnbook">
         <Content />
       </div>
 
-      <ArticleExtras downloads={lesson.data.downloads} credit={lesson.data.credit} sourcePath={lesson.filePath!} />
+      <ArticleExtras author={author} downloads={lesson.data.downloads} credit={lesson.data.credit} sourcePath={lesson.filePath!} />
+      <!-- Remembered in this browser by <pwn-progress> (src/scripts/practice.ts); the lesson lists tick it. -->
+      <pwn-progress class="mt-8 text-center">
+        <button type="button" class="pg-toggle" data-read-toggle={`/pwnbook/${lesson.id}/`} aria-pressed="false">
+          <span class="pg-box"><Check size={14} stroke-width={3} aria-hidden="true" /></span>
+          อ่านจบแล้ว
+        </button>
+      </pwn-progress>
       <LessonPager prev={prev} next={next} />
     </article>
 

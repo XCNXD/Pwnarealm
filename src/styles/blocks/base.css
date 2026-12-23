@@ -1,0 +1,213 @@
+/* ---------------------------------------------------------------------------
+ * The framed card every teaching block is drawn in (card() in src/lib/blocks/shared.ts).
+ * It looks like <pwn-memory>, so a lesson's diagrams and blocks read as one family.
+ * ------------------------------------------------------------------------ */
+:root {
+  --blk-red: oklch(0.63 0.2 25);
+  --blk-green: oklch(0.68 0.15 150);
+  --blk-blue: oklch(0.65 0.15 250);
+  --blk-violet: oklch(0.62 0.18 300);
+  /*
+   * The hues above are for fills, borders and tints. As text, or as an icon, they are too pale on
+   * a light card and too dark on a dark one; each has an ink that reads (4.5:1) on the card and on
+   * a tint of its own hue, at every theme hue.
+   */
+  --blk-red-ink: oklch(0.48 0.19 25);
+  --blk-green-ink: oklch(0.46 0.13 150);
+  --blk-blue-ink: oklch(0.47 0.15 250);
+  --blk-violet-ink: oklch(0.48 0.18 300);
+}
+.dark {
+  --blk-red-ink: oklch(0.78 0.14 25);
+  --blk-green-ink: oklch(0.78 0.15 150);
+  --blk-blue-ink: oklch(0.78 0.12 250);
+  --blk-violet-ink: oklch(0.78 0.13 300);
+}
+/* Gold is the theme colour. The lesson page re-scopes that on <body>, so it is resolved again there. */
+:root,
+[data-reader] {
+  --blk-gold: var(--primary);
+  --blk-gold-ink: color-mix(in oklch, var(--primary-strong) 85%, var(--text));
+}
+
+.blk {
+  container-type: inline-size;
+  margin-block: 1.5rem;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 0.875rem;
+  background: color-mix(in oklch, var(--card-bg) 50%, var(--page-bg));
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+.blk [data-color='red'] { --c: var(--blk-red); --ink: var(--blk-red-ink); }
+.blk [data-color='green'] { --c: var(--blk-green); --ink: var(--blk-green-ink); }
+.blk [data-color='blue'] { --c: var(--blk-blue); --ink: var(--blk-blue-ink); }
+.blk [data-color='gold'] { --c: var(--blk-gold); --ink: var(--blk-gold-ink); }
+.blk [data-color='dim'] { --c: var(--text-muted); --ink: var(--text-muted); }
+
+/* `code` written in a note or title. Zero specificity, and only for code without a class of its own. */
+:where(.blk) code:where(:not([class], pre > code)) {
+  border-radius: 0.375rem;
+  background: var(--primary-soft);
+  padding: 0.1rem 0.375rem;
+  font: 500 0.85em var(--font-mono);
+  color: var(--primary-strong);
+}
+:where(.blk) a:where(:not([class])) {
+  color: var(--primary-strong);
+}
+:where(.blk) a:where(:not([class])):hover {
+  text-decoration: underline;
+}
+
+/* Title bar, with a small "live" light. Actions wrap under the title when a phone has no room for both. */
+.blk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  border-bottom: 1px solid var(--card-border);
+  background: color-mix(in oklch, var(--card-bg) 85%, var(--page-bg));
+  padding: 0.5rem 1rem;
+}
+.blk-bar::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0.5rem var(--primary);
+  content: '';
+}
+.blk-title {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.blk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  margin-inline-start: auto;
+  font: 500 0.8125rem var(--font-mono);
+  color: var(--text-muted);
+}
+.blk-actions:empty {
+  display: none;
+}
+
+.blk-btn {
+  flex: none;
+  min-width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+  padding-inline: 0.625rem;
+  font: 600 0.8125rem var(--font-sans);
+  white-space: nowrap;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.blk-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.blk-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.blk-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Set by src/scripts/reader.ts for a moment after a [data-copy] button has copied. */
+[data-copy][data-copied] {
+  border-color: var(--blk-green);
+  color: var(--blk-green-ink);
+}
+/* A box that scrolls sideways takes focus, so the arrow keys can scroll it (scrollable() in src/lib/blocks/shared.ts). */
+:is(.blk [role='group'][tabindex], .blk-error > pre):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* A block whose text could not be read: the reason, then what the author wrote. */
+.blk-error {
+  margin-block: 1.5rem;
+  border: 1px solid color-mix(in oklch, var(--blk-red) 50%, transparent);
+  border-radius: 0.875rem;
+  background: color-mix(in oklch, var(--blk-red) 12%, transparent);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+.blk .blk-error {
+  margin: 0.75rem 1rem;
+  border-radius: 0.5rem;
+}
+.blk-error > p {
+  margin: 0;
+  font-weight: 600;
+  color: var(--blk-red-ink);
+}
+.blk-error > p > b {
+  margin-inline-end: 0.25rem;
+  border-radius: 0.375rem;
+  background: var(--blk-red);
+  padding: 0.05rem 0.4rem;
+  font: 700 0.75rem/1.5 var(--font-mono);
+  color: #000;
+}
+.blk-error > pre {
+  max-height: 12rem;
+  margin: 0.5rem 0 0;
+  overflow: auto;
+  font: 0.8125rem/1.6 var(--font-mono);
+  color: var(--text-muted);
+}
+
+/* `checksec: nx=on pie=off` written as a paragraph: the badges alone, in the flow of the text. */
+.blk-badges {
+  margin-block: 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blk-btn { transition: none; }
+}
+/* Buttons that only a script can make work: copying, pouring bytes into a diagram, running a map again. */
+@media (scripting: none) {
+  .blk :is([data-copy], [data-fill], [data-vm-roll], [data-vm-reset]) {
+    display: none;
+  }
+}
+/* On paper: no buttons, a card is not cut in two where it fits on a page, and nothing is left behind a scrollbar. */
+@media print {
+  .blk-btn {
+    display: none;
+  }
+  .blk,
+  .blk-error {
+    break-inside: avoid;
+  }
+  .blk-error > pre {
+    max-height: none;
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+}
+/* Narrow cards (phones, the editor's preview). */
+@container (max-width: 34rem) {
+  .blk-bar {
+    padding-inline: 0.75rem;
+  }
+}

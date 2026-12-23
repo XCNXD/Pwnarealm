@@ -1,0 +1,7 @@
+# URLs of the old site. One rule per line: the editor adds a line here when a published entry is renamed.
+/docs /pwnbook/ 301
+/docs/* /pwnbook/ 301
+/contribute/writeup /contribute/ 301
+/contribute/writeup/ /contribute/ 301
+/contribute/docs /contribute/ 301
+/contribute/docs/ /contribute/ 301

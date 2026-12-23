@@ -1,0 +1,33 @@
+---
+import type { Term } from '../lib/content';
+
+interface Props {
+  title: string;
+  /** "/tags/" or "/categories/": where each term's own page is. */
+  base: string;
+  terms: Term[];
+  /** Put before each name, "#" for tags. */
+  prefix?: string;
+}
+const { title, base, terms, prefix = '' } = Astro.props;
+---
+
+<div class="card rise p-6 sm:p-8">
+  <h1 class="section-title !mb-1 text-2xl">{title}</h1>
+  <p class="mb-6 text-muted">ทั้งหมด {terms.length} รายการ เรียงจากที่มีบทความมากที่สุด</p>
+  <ul class="grid gap-2 sm:grid-cols-2">
+    {
+      terms.map(({ slug, name, posts }) => (
+        <li>
+          <a
+            href={`${base}${slug}/`}
+            class="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 transition hover:border-primary hover:bg-primary-soft hover:text-primary-strong"
+          >
+            <span class="min-w-0 font-medium [overflow-wrap:anywhere]">{prefix}{name}</span>
+            <span class="shrink-0 text-sm text-muted">{posts.length} เรื่อง</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</div>

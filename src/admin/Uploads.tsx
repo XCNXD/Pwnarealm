@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Upload, X } from 'lucide-react';
-import { api, Field, IMAGE, inputCls, isImageFile, Modal, toSlug, type MediaFile, type Notify } from './shared';
+import {
+  api,
+  errorText,
+  Field,
+  fmtSize,
+  IMAGE,
+  inputCls,
+  isImageFile,
+  MAX_UPLOAD,
+  Modal,
+  toFileName,
+  type MediaFile,
+  type Notify,
+} from './shared';
 
 export interface Uploaded {
   url: string;
@@ -17,6 +30,8 @@ export interface UploadRequest {
   dir: string;
   /** Base for naming clipboard images, which arrive without a name of their own. */
   stem: string;
+  /** Challenge files and attachments go up byte for byte, so no offer to re-encode them. */
+  exact?: boolean;
   resolve: (uploaded: Uploaded[]) => void;
 }
 
@@ -27,6 +42,26 @@ interface Row {
   ext: string;
   caption: string;
   preview?: string;
+  /** WebP re-encode of a large png/jpeg, once the browser has made it. `shrink` uploads it instead of the file. */
+  webp?: Blob;
+  shrink: boolean;
+}
+
+/** A png/jpeg above this is worth offering as WebP; smaller ones gain too little to bother the author. */
+const WEBP_OVER = 400 * 1024;
+
+async function toWebp(file: File) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { promise, resolve } = Promise.withResolvers<Blob | null>();
+  canvas.toBlob(resolve, 'image/webp', 0.9);
+  const blob = await promise;
+  // A browser that cannot encode WebP hands back a PNG instead.
+  return blob?.type === 'image/webp' ? blob : null;
 }
 
 const dirOf = (url: string) => url.slice(url.indexOf('/', 1) + 1, url.lastIndexOf('/'));
@@ -53,6 +88,7 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
 
   useEffect(() => {
     if (!media) return;
+    let alive = true;
     let next = media.filter((m) => m.url.startsWith(`/images/${request.dir}/`)).length;
     const made = request.files.map((file): Row => {
       const isImage = isImageFile(file);
@@ -63,13 +99,28 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
         file,
         isImage,
         ext,
-        stem: unnamed ? `${request.stem}-${++next}` : toSlug(dot > 0 ? file.name.slice(0, dot) : file.name) || 'file',
+        stem: unnamed ? `${request.stem}-${++next}` : toFileName(dot > 0 ? file.name.slice(0, dot) : file.name),
         caption: '',
         preview: isImage ? URL.createObjectURL(file) : undefined,
+        shrink: false,
       };
     });
     setRows(made);
-    return () => made.forEach((r) => r.preview && URL.revokeObjectURL(r.preview));
+    // Gifs may be animated and everything else is not a photo or screenshot: only png and jpeg are re-encoded.
+    for (const row of made) {
+      if (request.exact || row.file.size <= WEBP_OVER || !/^\.(?:png|jpe?g)$/.test(row.ext)) continue;
+      toWebp(row.file).then(
+        (webp) => {
+          // Ticked from the start only when it really is smaller.
+          if (alive && webp) setRows((rs) => rs.map((r) => (r.file === row.file ? { ...r, webp, shrink: webp.size < r.file.size } : r)));
+        },
+        () => {},
+      );
+    }
+    return () => {
+      alive = false;
+      made.forEach((r) => r.preview && URL.revokeObjectURL(r.preview));
+    };
   }, [media, request]);
 
   const dirs = useMemo(() => {
@@ -80,8 +131,14 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
   const taken = useMemo(() => new Set((media ?? []).map((m) => m.url)), [media]);
 
   const edit = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const target = (r: Row) => `/${r.isImage ? 'images' : 'downloads'}/${r.isImage ? imageDir : fileDir}/${toSlug(r.stem) || 'file'}${r.ext}`;
-  const close = () => onDone(done.current);
+  const payload = (r: Row) => (r.shrink && r.webp ? r.webp : r.file);
+  const nameOf = (r: Row) => `${toFileName(r.stem)}${r.shrink && r.webp ? '.webp' : r.ext}`;
+  const target = (r: Row) => `/${r.isImage ? 'images' : 'downloads'}/${r.isImage ? imageDir : fileDir}/${nameOf(r)}`;
+  const tooBig = (r: Row) => payload(r).size > MAX_UPLOAD;
+  // Closing mid-upload would settle the caller before the remaining files are up, and they would never be inserted.
+  const close = () => {
+    if (!busy) onDone(done.current);
+  };
 
   const submit = async () => {
     const badDir = [rows.some((r) => r.isImage) && imageDir, rows.some((r) => !r.isImage) && fileDir].find((d) => d !== false && !DIR.test(d));
@@ -90,16 +147,12 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
     let left = rows;
     try {
       for (const r of rows) {
-        const q = new URLSearchParams({
-          kind: r.isImage ? 'image' : 'file',
-          dir: r.isImage ? imageDir : fileDir,
-          name: `${toSlug(r.stem) || 'file'}${r.ext}`,
-        });
-        const res = await api<{ url: string; name: string }>(`/upload?${q}`, { method: 'POST', body: r.file });
+        const q = new URLSearchParams({ kind: r.isImage ? 'image' : 'file', dir: r.isImage ? imageDir : fileDir, name: nameOf(r) });
+        const res = await api<{ url: string; name: string }>(`/upload?${q}`, { method: 'POST', body: payload(r) });
         done.current.push({ ...res, isImage: r.isImage, caption: r.caption.trim() });
         left = left.filter((x) => x !== r);
       }
-      close();
+      onDone(done.current);
     } catch (e) {
       // Keep only what still has to go up, so a retry does not upload the others twice.
       setRows(left);
@@ -144,7 +197,7 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
                       value={r.stem}
                       onChange={(e) => edit(i, { stem: e.target.value })}
                     />
-                    <span className="shrink-0 font-mono text-sm text-muted">{r.ext}</span>
+                    <span className="shrink-0 font-mono text-sm text-muted">{r.shrink && r.webp ? '.webp' : r.ext}</span>
                     {rows.length > 1 && (
                       <button type="button" className="icon-btn !size-8 shrink-0" title="ไม่อัปโหลดไฟล์นี้" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
                         <X size={15} />
@@ -159,10 +212,20 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
                       onChange={(e) => edit(i, { caption: e.target.value })}
                     />
                   )}
-                  <p className="truncate font-mono text-xs text-muted">
+                  {r.webp && (
+                    <label className="flex cursor-pointer flex-wrap items-center gap-x-1.5 text-xs">
+                      <input type="checkbox" checked={r.shrink} onChange={(e) => edit(i, { shrink: e.target.checked })} />
+                      ย่อเป็น WebP {fmtSize(r.file.size)} → {fmtSize(r.webp.size)}
+                      {r.webp.size >= r.file.size && <span className="text-muted">(ไม่เล็กลง)</span>}
+                    </label>
+                  )}
+                  <p className="font-mono text-xs break-all text-muted">
                     → {target(r)}
                     {taken.has(target(r)) && <span className="ml-2 font-sans text-amber-500">มีชื่อนี้แล้ว ระบบจะเติมเลขต่อท้ายให้</span>}
                   </p>
+                  {tooBig(r) && (
+                    <p className={`text-xs ${errorText}`}>ใหญ่เกิน 25 MiB ขึ้น Cloudflare ไม่ได้ อัปไฟล์นี้ขึ้น GitHub Releases แล้วใส่ลิงก์แทน</p>
+                  )}
                 </div>
               </li>
             ))}
@@ -187,12 +250,12 @@ export function UploadDialog(props: { request: UploadRequest; notify: Notify; on
               </datalist>
             </Field>
           )}
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <span className="mr-auto text-xs text-muted">กด Enter เพื่ออัปโหลดเลย</span>
-            <button type="button" className="btn-ghost" onClick={close}>
+            <button type="button" className="btn-ghost" onClick={close} disabled={busy}>
               ยกเลิก
             </button>
-            <button className="btn-primary" disabled={busy || rows.length === 0}>
+            <button className="btn-primary" disabled={busy || rows.length === 0 || rows.some(tooBig)}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} อัปโหลด
             </button>
           </div>

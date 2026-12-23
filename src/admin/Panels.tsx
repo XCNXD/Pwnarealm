@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Copy, GripVertical, ImagePlus, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { ArchiveRestore, Copy, GripVertical, ImagePlus, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
 import type { Settings } from '../site.config';
 import { resolveSocial, SOCIAL_ICONS } from '../lib/socials';
 import {
   api,
+  errorText,
   Field,
   fmtSize,
   IMAGE,
@@ -13,13 +14,17 @@ import {
   moveItem,
   pickFiles,
   toSlug,
+  useSaveShortcut,
   type ListedEntry,
   type MediaFile,
   type Notify,
   type SectionDef,
+  type TrashItem,
 } from './shared';
 
-const panel = 'mx-auto w-full max-w-3xl space-y-4 p-6';
+const panel = 'mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6';
+// A text input inside a wrapping row: shares the row instead of taking a whole line as `inputCls` alone would.
+const rowInput = `${inputCls} !w-auto min-w-40 flex-1`;
 const box = 'card space-y-3 p-5';
 
 // Uploads that belong to no entry (avatar, files added from the media tab) go to the `site` folder.
@@ -36,7 +41,26 @@ const ICON_OPTIONS = Object.entries(SOCIAL_ICONS)
  * Site settings (src/settings.json)
  * ------------------------------------------------------------------------- */
 
-export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: () => void }) {
+function socialProblem(href: string) {
+  const url = URL.canParse(href) ? new URL(href) : null;
+  if (url?.protocol === 'https:' || url?.protocol === 'http:') return '';
+  if (url?.protocol === 'mailto:' && url.pathname.includes('@')) return '';
+  return href.trim() === '' || href.trim() === 'https://' ? 'ยังไม่ได้ใส่ลิงก์ ใส่ให้ครบหรือลบแถวนี้' : 'ต้องเป็น https://... หรือ mailto:you@example.com';
+}
+
+/** Values the site would publish broken. settings.json has no schema of its own to catch them. */
+function settingsProblems(s: Settings) {
+  return {
+    links: s.author.links.map((l) => socialProblem(l.href)),
+    // `//host` is a link to another site, not a page of this one.
+    nav: s.nav.map((n) => (/^(?:\/(?!\/)|https:\/\/.)/.test(n.href) ? '' : 'ต้องขึ้นต้นด้วย / (หน้าในเว็บ) หรือ https://')),
+    // ArticleExtras builds the "edit this page" link as `${repo}/edit/...`.
+    repo: /(?:\/|\.git)$/.test(s.repo.trim()) ? 'ต้องไม่ลงท้ายด้วย / หรือ .git ไม่งั้นลิงก์แก้ไขหน้าบนเว็บจะพัง' : '',
+  };
+}
+
+export function SettingsPanel(props: { active: boolean; notify: Notify; onSaved: () => void; onDirty: (dirty: boolean) => void }) {
+  const { active, notify, onSaved, onDirty } = props;
   const [s, setS] = useState<Settings | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -44,16 +68,13 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
   useEffect(() => {
     api<Settings>('/settings').then(setS, (e: Error) => notify(e.message, true));
   }, [notify]);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
-  if (!s) return <div className={panel}>กำลังโหลด…</div>;
-
-  const set = (patch: Partial<Settings>) => {
-    setS({ ...s, ...patch });
-    setDirty(true);
-  };
-  const setAuthor = (patch: Partial<Settings['author']>) => set({ author: { ...s.author, ...patch } });
+  const problems = s && settingsProblems(s);
 
   const save = async () => {
+    if (!s || !problems || !dirty || saving) return;
+    if (problems.repo || problems.links.some(Boolean) || problems.nav.some(Boolean)) return notify('แก้ช่องที่มีข้อความสีแดงก่อนบันทึก', true);
     setSaving(true);
     try {
       await api('/settings', json('PUT', s));
@@ -66,11 +87,21 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
       setSaving(false);
     }
   };
+  useSaveShortcut(active, save);
+
+  if (!s || !problems) return <div className={`${panel} ${active ? '' : 'hidden'}`}>กำลังโหลด…</div>;
+
+  const set = (patch: Partial<Settings>) => {
+    setS({ ...s, ...patch });
+    setDirty(true);
+  };
+  const setAuthor = (patch: Partial<Settings['author']>) => set({ author: { ...s.author, ...patch } });
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    // Stays mounted while another tab shows, so unsaved edits survive a look elsewhere.
+    <div className={`flex-1 overflow-y-auto ${active ? '' : 'hidden'}`}>
       <div className={panel}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xl font-bold">ตั้งค่าเว็บ</p>
             <p className="text-sm text-muted">ชื่อเว็บ คำโปรย โปรไฟล์ และเมนู (เก็บใน src/settings.json)</p>
@@ -147,8 +178,14 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
                       <path d={shown.path} />
                     </svg>
                   </span>
-                  <input className={`${inputCls} !w-32`} placeholder={shown.label} value={l.label} onChange={(e) => edit({ label: e.target.value })} />
-                  <input className={`${inputCls} font-mono`} value={l.href} onChange={(e) => edit({ href: e.target.value })} />
+                  <input className={`${inputCls} !w-32`} placeholder={shown.label} aria-label="ชื่อลิงก์" value={l.label} onChange={(e) => edit({ label: e.target.value })} />
+                  <input
+                    className={`${rowInput} font-mono`}
+                    aria-label="ที่อยู่ลิงก์"
+                    aria-invalid={Boolean(problems.links[i])}
+                    value={l.href}
+                    onChange={(e) => edit({ href: e.target.value })}
+                  />
                   <select className={`${inputCls} !w-36`} value={l.icon in SOCIAL_ICONS ? l.icon : 'auto'} onChange={(e) => edit({ icon: e.target.value })}>
                     <option value="auto">อัตโนมัติ</option>
                     {ICON_OPTIONS.map((o) => (
@@ -157,9 +194,10 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
                       </option>
                     ))}
                   </select>
-                  <button className="icon-btn !size-8 shrink-0" onClick={() => setAuthor({ links: s.author.links.filter((_, j) => j !== i) })}>
+                  <button className="icon-btn !size-8 shrink-0" aria-label="ลบลิงก์" onClick={() => setAuthor({ links: s.author.links.filter((_, j) => j !== i) })}>
                     <Trash2 size={15} />
                   </button>
+                  {problems.links[i] && <p className={`basis-full text-xs ${errorText}`}>{problems.links[i]}</p>}
                 </>
               );
             }}
@@ -182,17 +220,21 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
               <>
                 <input
                   className={`${inputCls} !w-40`}
+                  aria-label="ชื่อเมนู"
                   value={item.label}
                   onChange={(e) => set({ nav: s.nav.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })}
                 />
                 <input
-                  className={`${inputCls} font-mono`}
+                  className={`${rowInput} font-mono`}
+                  aria-label="ลิงก์ของเมนู"
+                  aria-invalid={Boolean(problems.nav[i])}
                   value={item.href}
                   onChange={(e) => set({ nav: s.nav.map((x, j) => (j === i ? { ...x, href: e.target.value } : x)) })}
                 />
-                <button className="icon-btn !size-8 shrink-0" onClick={() => set({ nav: s.nav.filter((_, j) => j !== i) })}>
+                <button className="icon-btn !size-8 shrink-0" aria-label="ลบเมนู" onClick={() => set({ nav: s.nav.filter((_, j) => j !== i) })}>
                   <Trash2 size={15} />
                 </button>
+                {problems.nav[i] && <p className={`basis-full text-xs ${errorText}`}>{problems.nav[i]}</p>}
               </>
             )}
           />
@@ -219,8 +261,8 @@ export function SettingsPanel({ notify, onSaved }: { notify: Notify; onSaved: ()
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-            <Field label="GitHub repo (ใช้ทำลิงก์แก้ไขหน้านี้)">
-              <input className={`${inputCls} font-mono`} value={s.repo} onChange={(e) => set({ repo: e.target.value })} />
+            <Field label="GitHub repo (ใช้ทำลิงก์แก้ไขหน้านี้)" error={problems.repo}>
+              <input className={`${inputCls} font-mono`} aria-invalid={Boolean(problems.repo)} value={s.repo} onChange={(e) => set({ repo: e.target.value })} />
             </Field>
             <Field label="Branch">
               <input className={`${inputCls} font-mono`} value={s.branch} onChange={(e) => set({ branch: e.target.value })} />
@@ -252,7 +294,7 @@ function DragList<T>(props: { items: T[]; onReorder: (items: T[]) => void; rende
             setFrom(null);
             setOver(null);
           }}
-          className={`flex items-center gap-2 rounded-lg ${over === i && from !== i ? 'outline-2 outline-primary' : ''} ${from === i ? 'opacity-40' : ''}`}
+          className={`flex flex-wrap items-center gap-2 rounded-lg ${over === i && from !== i ? 'outline-2 outline-primary' : ''} ${from === i ? 'opacity-40' : ''}`}
         >
           <span
             draggable
@@ -277,14 +319,22 @@ function DragList<T>(props: { items: T[]; onReorder: (items: T[]) => void; rende
  * Sections (src/content/sections.yaml)
  * ------------------------------------------------------------------------- */
 
-export function SectionsPanel(props: { sections: SectionDef[]; entries: ListedEntry[]; notify: Notify; onSaved: () => void }) {
-  const { entries, notify, onSaved } = props;
+export function SectionsPanel(props: {
+  active: boolean;
+  sections: SectionDef[];
+  entries: ListedEntry[];
+  notify: Notify;
+  onSaved: () => void;
+  onDirty: (dirty: boolean) => void;
+}) {
+  const { active, entries, notify, onSaved, onDirty } = props;
   // `isNew` marks rows whose id can still be edited: an existing id is a folder name that lessons live in.
   const [rows, setRows] = useState<(SectionDef & { isNew?: boolean })[]>(props.sections);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     if (!dirty) setRows(props.sections);
   }, [props.sections, dirty]);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -303,6 +353,7 @@ export function SectionsPanel(props: { sections: SectionDef[]; entries: ListedEn
   const edit = (i: number, patch: Partial<SectionDef>) => change(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const save = async () => {
+    if (!dirty) return;
     try {
       await api('/sections', json('PUT', { sections: rows.map(({ id, title, description }) => ({ id, title, description })) }));
       setDirty(false);
@@ -312,11 +363,12 @@ export function SectionsPanel(props: { sections: SectionDef[]; entries: ListedEn
       notify((e as Error).message, true);
     }
   };
+  useSaveShortcut(active, save);
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className={`flex-1 overflow-y-auto ${active ? '' : 'hidden'}`}>
       <div className={panel}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xl font-bold">Sections ของ Pwnbook</p>
             <p className="text-sm text-muted">ลากเพื่อเรียงลำดับ section ที่ยังไม่มีบทจะไม่โชว์บนเว็บ</p>
@@ -331,7 +383,7 @@ export function SectionsPanel(props: { sections: SectionDef[]; entries: ListedEn
           render={(row, i) => {
             const count = counts.get(row.id) ?? 0;
             return (
-              <div className="card flex-1 space-y-2 p-3">
+              <div className="card min-w-0 flex-1 space-y-2 p-3">
                 <div className="flex items-center gap-2">
                   <input className={`${inputCls} font-bold`} placeholder="ชื่อ section" value={row.title} onChange={(e) => edit(i, { title: e.target.value })} />
                   <span className="chip shrink-0">{count} บท</span>
@@ -378,10 +430,15 @@ export function SectionsPanel(props: { sections: SectionDef[]; entries: ListedEn
 
 export function MediaPanel({ notify, onChanged }: { notify: Notify; onChanged: () => void }) {
   const [media, setMedia] = useState<MediaFile[]>([]);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
   const [filter, setFilter] = useState('');
   const [onlyUnused, setOnlyUnused] = useState(false);
 
-  const load = () => api<{ media: MediaFile[] }>('/media').then((r) => setMedia(r.media), (e: Error) => notify(e.message, true));
+  const load = () =>
+    Promise.all([
+      api<{ media: MediaFile[] }>('/media').then((r) => setMedia(r.media)),
+      api<{ items: TrashItem[] }>('/trash').then((r) => setTrash(r.items)),
+    ]).catch((e: Error) => notify(e.message, true));
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,11 +449,23 @@ export function MediaPanel({ notify, onChanged }: { notify: Notify; onChanged: (
 
   const remove = async (m: MediaFile) => {
     const warn = m.usedBy.length ? `\n\nยังถูกใช้อยู่ใน:\n${m.usedBy.join('\n')}` : '';
-    if (!confirm(`ลบ ${m.url} ?${warn}`)) return;
+    if (!confirm(`ลบ ${m.url} ?\nไฟล์จะย้ายไปถังขยะ กู้คืนได้จากท้ายหน้านี้${warn}`)) return;
     try {
       await api(`/media?url=${encodeURIComponent(m.url)}`, { method: 'DELETE' });
       await load();
       onChanged();
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  };
+
+  // Entries deleted in the editor land here too, so a restore can change the entry list as well.
+  const restore = async (item: TrashItem) => {
+    try {
+      await api('/trash/restore', json('POST', { id: item.id }));
+      await load();
+      onChanged();
+      notify(`กู้คืน ${item.path} แล้ว`);
     } catch (e) {
       notify((e as Error).message, true);
     }
@@ -415,7 +484,7 @@ export function MediaPanel({ notify, onChanged }: { notify: Notify; onChanged: (
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-6xl space-y-4 p-6">
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
           <div className="mr-auto">
             <p className="text-xl font-bold">ไฟล์และรูป</p>
@@ -468,6 +537,25 @@ export function MediaPanel({ notify, onChanged }: { notify: Notify; onChanged: (
             </li>
           ))}
         </ul>
+        <details className="card p-4">
+          <summary className="cursor-pointer font-bold">ถังขยะ ({trash.length})</summary>
+          <p className="mt-1 text-xs text-muted">
+            บทความและไฟล์ที่ลบ กับเวอร์ชันบนดิสก์ที่ถูกบันทึกทับ เก็บไว้ในเครื่องนี้ 100 รายการล่าสุด ไม่ถูกส่งขึ้น GitHub
+          </p>
+          <ul className="mt-2 divide-y divide-line">
+            {trash.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                <span className="min-w-0 flex-1 basis-48 font-mono text-xs break-all">{t.path}</span>
+                <span className="shrink-0 text-xs text-muted">
+                  {new Date(t.deletedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}
+                </span>
+                <button className="btn-ghost shrink-0 border border-line !py-1" onClick={() => restore(t)}>
+                  <ArchiveRestore size={15} /> กู้คืน
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
     </div>
   );

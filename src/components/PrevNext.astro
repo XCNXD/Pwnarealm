@@ -6,7 +6,7 @@ type Link = { href: string; title: string } | undefined;
 const { prev, next } = Astro.props as { prev: Link; next: Link };
 ---
 
-<div class="mt-4 grid gap-4 sm:grid-cols-2">
+<div class="mt-4 grid gap-4 sm:grid-cols-2 print:hidden">
   {
     prev ? (
       <a href={prev.href} class="card group flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lg">

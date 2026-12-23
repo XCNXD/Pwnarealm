@@ -13,14 +13,15 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
 
 <!-- Its own transition group, not animated: the bar stays put while the page under it cross-fades. -->
 <nav
-  class="sticky top-3 z-40 mx-auto mt-3 max-w-6xl px-4"
+  aria-label="เมนูหลัก"
+  class="sticky top-3 z-40 mx-auto mt-3 max-w-6xl px-4 print:hidden"
   transition:persist="navbar"
   transition:name="navbar"
   transition:animate="none"
 >
   <div class="card flex h-16 items-center gap-2 px-3 backdrop-blur-md [background:color-mix(in_oklch,var(--card-bg)_85%,transparent)]">
     <a href="/" class="btn-ghost !px-2 font-extrabold tracking-tight">
-      <img src="/logo.webp" alt="" class="size-8 rounded-lg" />
+      <img src="/logo.webp" alt="" width="32" height="32" class="size-8 rounded-lg" />
       <span class="text-lg">Pwn<span class="text-primary">ArEalm</span></span>
     </a>
 
@@ -31,7 +32,8 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
             <a
               href={item.href}
               data-nav={item.href}
-              class:list={['btn-ghost', isActive(item.href) && '!bg-primary-soft !text-primary-strong']}
+              aria-current={isActive(item.href) ? 'page' : undefined}
+              class="btn-ghost aria-[current=page]:!bg-primary-soft aria-[current=page]:!text-primary-strong"
             >
               {item.label}
             </a>
@@ -41,16 +43,22 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
     </ul>
 
     <div class="ml-auto flex items-center gap-1 md:ml-0">
-      <a href="/search/" class="icon-btn" aria-label="ค้นหา"><Search size={20} /></a>
+      <!-- Without JavaScript this is a plain link to /search/; with it, ./search.ts opens the dialog. -->
+      <a href="/search/" class="icon-btn" data-search-open aria-label="ค้นหา" title="ค้นหา (Ctrl+K หรือ /)">
+        <Search size={20} aria-hidden="true" />
+      </a>
 
       <div class="relative">
-        <button class="icon-btn" data-popover="hue" aria-label="เปลี่ยนสีธีม"><Palette size={20} /></button>
-        <div data-panel="hue" class="card absolute top-12 right-0 hidden w-72 p-4 shadow-xl">
+        <button type="button" class="icon-btn" data-popover="hue" aria-expanded="false" aria-controls="nav-hue" aria-label="เปลี่ยนสีธีม">
+          <Palette size={20} aria-hidden="true" />
+        </button>
+        <div id="nav-hue" data-panel="hue" class="card absolute top-12 right-0 hidden w-72 max-w-[calc(100vw-2rem)] p-4 shadow-xl">
           <div class="mb-3 flex items-center justify-between text-sm font-bold">
-            <span>สีธีม</span>
-            <button data-hue-reset class="chip">รีเซ็ต</button>
+            <label for="nav-hue-range">สีธีม</label>
+            <button type="button" data-hue-reset class="chip">รีเซ็ต</button>
           </div>
           <input
+            id="nav-hue-range"
             data-hue
             type="range"
             min="0"
@@ -61,22 +69,26 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
         </div>
       </div>
 
-      <button class="icon-btn" data-theme-toggle aria-label="สลับโหมดมืด/สว่าง">
-        <Sun size={20} class="theme-icon hidden" data-mode="light" />
-        <Moon size={20} class="theme-icon" data-mode="dark" />
-        <Monitor size={20} class="theme-icon hidden" data-mode="auto" />
+      <!-- The icon shown follows <html data-theme>, set before first paint (Base.astro, global.css). -->
+      <button type="button" class="icon-btn" data-theme-toggle aria-label="เปลี่ยนธีม ตอนนี้: มืด">
+        <Sun size={20} class="theme-icon" data-mode="light" aria-hidden="true" />
+        <Moon size={20} class="theme-icon" data-mode="dark" aria-hidden="true" />
+        <Monitor size={20} class="theme-icon" data-mode="auto" aria-hidden="true" />
       </button>
 
       <div class="relative md:hidden">
-        <button class="icon-btn" data-popover="menu" aria-label="เมนู"><Menu size={20} /></button>
-        <ul data-panel="menu" class="card absolute top-12 right-0 hidden w-48 p-2 shadow-xl">
+        <button type="button" class="icon-btn" data-popover="menu" aria-expanded="false" aria-controls="nav-menu" aria-label="เมนู">
+          <Menu size={20} aria-hidden="true" />
+        </button>
+        <ul id="nav-menu" data-panel="menu" class="card absolute top-12 right-0 hidden w-48 p-2 shadow-xl">
           {
             site.nav.map((item) => (
               <li>
                 <a
                   href={item.href}
                   data-nav={item.href}
-                  class:list={['btn-ghost w-full !justify-start', isActive(item.href) && '!bg-primary-soft !text-primary-strong']}
+                  aria-current={isActive(item.href) ? 'page' : undefined}
+                  class="btn-ghost w-full !justify-start aria-[current=page]:!bg-primary-soft aria-[current=page]:!text-primary-strong"
                 >
                   {item.label}
                 </a>
@@ -91,63 +103,93 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
 
 <script>
   import { site } from '../site.config';
+  import { readItem, removeItem, writeItem } from '../scripts/storage';
 
-  const order = ['light', 'dark', 'auto'] as const;
-  type Mode = (typeof order)[number];
-  const applyTheme = () => (window as unknown as { applyTheme: () => void }).applyTheme();
+  const MODES = { light: 'สว่าง', dark: 'มืด', auto: 'ตามระบบ' };
+  type Mode = keyof typeof MODES;
+  const order = Object.keys(MODES) as Mode[];
+  const savedMode = (): Mode => {
+    const mode = readItem('theme') as Mode | null;
+    return mode && order.includes(mode) ? mode : 'dark';
+  };
 
-  function syncThemeIcon() {
-    const mode = (localStorage.getItem('theme') ?? 'dark') as Mode;
-    document.querySelectorAll<SVGElement>('.theme-icon').forEach((el) => {
-      el.classList.toggle('hidden', el.dataset.mode !== mode);
-    });
+  // Base.astro's head script paints the theme; it gets the values from here because the storage
+  // helper still holds them when the browser blocks localStorage.
+  const themeToggle = document.querySelector<HTMLButtonElement>('[data-theme-toggle]')!;
+  function applyTheme() {
+    const mode = savedMode();
+    (window as unknown as { applyTheme: (mode: Mode, hue?: string) => void }).applyTheme(mode, readItem('hue') ?? undefined);
+    themeToggle.setAttribute('aria-label', `เปลี่ยนธีม ตอนนี้: ${MODES[mode]}`);
   }
 
   function syncActiveLink() {
     const path = location.pathname;
     document.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => {
       const href = a.dataset.nav!;
-      const active = href === '/' ? path === '/' : path.startsWith(href);
-      a.classList.toggle('!bg-primary-soft', active);
-      a.classList.toggle('!text-primary-strong', active);
+      if (href === '/' ? path === '/' : path.startsWith(href)) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
     });
   }
 
   // The navbar persists across view transitions, so listeners are bound once.
-  document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    const current = (localStorage.getItem('theme') ?? 'dark') as Mode;
-    localStorage.setItem('theme', order[(order.indexOf(current) + 1) % order.length]);
+  themeToggle.addEventListener('click', () => {
+    writeItem('theme', order[(order.indexOf(savedMode()) + 1) % order.length]);
     applyTheme();
-    syncThemeIcon();
   });
 
   const hue = document.querySelector<HTMLInputElement>('[data-hue]')!;
-  hue.value = localStorage.getItem('hue') ?? String(site.defaultHue);
+  hue.value = readItem('hue') ?? String(site.defaultHue);
   hue.addEventListener('input', () => {
-    localStorage.setItem('hue', hue.value);
+    writeItem('hue', hue.value);
     applyTheme();
   });
-  document.querySelector('[data-hue-reset]')?.addEventListener('click', () => {
-    localStorage.removeItem('hue');
+  document.querySelector('[data-hue-reset]')!.addEventListener('click', () => {
+    removeItem('hue');
     hue.value = String(site.defaultHue);
     applyTheme();
   });
 
-  document.querySelectorAll<HTMLButtonElement>('[data-popover]').forEach((btn) => {
-    const panel = document.querySelector(`[data-panel="${btn.dataset.popover}"]`)!;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      panel.classList.toggle('hidden');
+  const popovers = [...document.querySelectorAll<HTMLButtonElement>('[data-popover]')];
+  const panelOf = (button: HTMLButtonElement) => document.getElementById(button.getAttribute('aria-controls')!)!;
+  function setOpen(button: HTMLButtonElement, open: boolean) {
+    button.setAttribute('aria-expanded', String(open));
+    panelOf(button).classList.toggle('hidden', !open);
+  }
+  const closePanels = () => popovers.forEach((button) => setOpen(button, false));
+  for (const button of popovers) {
+    const panel = panelOf(button);
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      closePanels();
+      setOpen(button, open);
+      // A keyboard user lands on the first thing the panel offers.
+      if (open) panel.querySelector<HTMLElement>('a, input')!.focus();
     });
-    panel.addEventListener('click', (e) => e.stopPropagation());
-  });
-  const closePanels = () => document.querySelectorAll('[data-panel]').forEach((p) => p.classList.add('hidden'));
+    panel.addEventListener('click', (event) => event.stopPropagation());
+    // Escape closes the panel and hands focus back to its button, wherever in the two it was pressed.
+    button.parentElement!.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || button.getAttribute('aria-expanded') !== 'true') return;
+      setOpen(button, false);
+      button.focus();
+    });
+    // Tabbing out of the panel closes it; a panel left open would cover the page. A click that moves
+    // focus nowhere (Safari, on the panel's own button) is left to the click handlers.
+    button.parentElement!.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && !button.parentElement!.contains(next)) setOpen(button, false);
+    });
+  }
   document.addEventListener('click', closePanels);
   // After the swap, before the new page is shown: the bar already has the right link lit when it appears.
   document.addEventListener('astro:after-swap', () => {
     closePanels();
     syncActiveLink();
+    applyTheme();
   });
-  syncThemeIcon();
+  applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  // Paper is white: a page prints as the light theme, code blocks included, whatever the screen shows.
+  addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'));
+  addEventListener('afterprint', applyTheme);
 </script>
