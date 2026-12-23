@@ -18,8 +18,12 @@ import { h, inline, TERM_LINK, type Hast } from '../blocks/shared.ts';
  * in src/lib/blocks/shared.ts), since this plugin runs before the blocks exist. Frontmatter
  * `glossary: false` keeps the page free of automatic marks; `[[...]]` still works there.
  *
- * A name is found in any case, except one written in capitals only: `GOT` is not the "got" of
- * "got it", so GOT, NX, PIE and the like match exactly as written.
+ * A name is found however it is typed: in any case (`rop`, `Buffer Overflow`), with its words
+ * joined by a space, a hyphen or an underscore (`buffer-overflow`, `saved_rbp`), a digit set
+ * apart or not (`ret 2 win`), and with an English ending (`gadgets`, `canaries`, `leaked`,
+ * `spraying`). Two words written as one are another name (`userspace`, `user space`): an alias.
+ * The exception is an acronym that is an English word in small letters: `GOT` is not the "got"
+ * of "got it", so GOT, PIE and the like match in capitals only.
  *
  * The definition is inside the marked word as a real element, so it shows with :hover and
  * :focus-within alone; src/scripts/practice.ts only moves it to where it fits on the screen.
@@ -34,10 +38,11 @@ interface Term {
 
 interface Glossary {
   byId: Map<string, Term>;
-  /** Every term and alias: an acronym as written, any other name in lower case. */
-  byName: Map<string, Term>;
-  /** Finds `[[...]]` and, in the second regex, also every name. */
+  /** Every term and alias, longest first, each with the regex that a text is that name by. */
+  names: { term: Term; whole: RegExp }[];
+  /** Finds `[[...]]`. */
   explicit: RegExp;
+  /** Finds `[[...]]` and every name: after the two groups of `[[...]]`, one group per entry of `names`. */
   all: RegExp;
 }
 
@@ -60,47 +65,75 @@ const spaced = (name: string) => name.trim().replace(/\s+/g, ' ');
 
 /** Two capitals or more and no small letter: GOT, NX, PLT/GOT. */
 const isAcronym = (name: string) => /[A-Z].*[A-Z]/.test(name) && name === name.toUpperCase();
+/** Acronyms that are ordinary English words once in small letters, and so are found in capitals only. */
+const ALSO_A_WORD = new Set(['got', 'pie', 'cop', 'arm']);
+
+const ESCAPE = /[.*+?^${}()|[\]\\/]/g;
+/** What stands between two words of a name: `stack canary`, `stack-canary`, `stack_canary`. */
+const JOIN = '[\\s_-]+';
+const LETTER = /[A-Za-z]/;
 
 /**
  * One alternative of the search: a Latin name only as a whole word (`PIE` not in `pies`),
- * while Thai, which has no spaces, may touch it: `ใช้ROPได้` matches. Letters of an acronym
- * stand for themselves, those of any other name for both of their cases. That is spelled out
- * per letter because one regex has to hold both kinds.
+ * while Thai, which has no spaces, may touch it: `ใช้ROPได้` matches. Each letter stands for both
+ * of its cases, spelled out per letter because one regex has to hold the names that do not.
  */
 function nameSource(name: string) {
-  const exact = isAcronym(name);
-  const body = Array.from(name, (char) => {
-    if (char === ' ') return '\\s+';
+  const acronym = isAcronym(name);
+  const fixed = acronym && ALSO_A_WORD.has(name.toLowerCase());
+  const letter = (char: string) => {
     const lower = char.toLowerCase();
     const upper = char.toUpperCase();
-    return exact || lower === upper ? char.replace(/[.*+?^${}()|[\]\\]/, '\\$&') : `[${lower}${upper}]`;
-  }).join('');
-  const before = WORD.test(name[0]) ? '(?<![A-Za-z0-9_])' : '';
-  const after = WORD.test(name.at(-1)!) ? '(?![A-Za-z0-9_])' : '';
+    return fixed || lower === upper ? char.replace(ESCAPE, '\\$&') : `[${lower}${upper}]`;
+  };
+  const chars = Array.from(name);
+  let body = '';
+  for (const [i, char] of chars.entries()) {
+    const prev = chars[i - 1] ?? '';
+    if (/[\s_-]/.test(char)) {
+      // Next to a digit the separator may be left out: `ring 0` is also `ring0`.
+      const next = chars.slice(i).find((c) => !/[\s_-]/.test(c)) ?? '';
+      if (!/[\s_-]/.test(prev)) body += /\d/.test(prev) || /\d/.test(next) ? '[\\s_-]*' : JOIN;
+      continue;
+    }
+    // `ret2win` is also `ret 2 win` and `ret-2-win`.
+    if ((LETTER.test(prev) && /\d/.test(char)) || (/\d/.test(prev) && LETTER.test(char))) body += '[\\s_-]*';
+    body += letter(char);
+  }
+
+  // English endings. An acronym only takes a plural `s`; a name that ends in a digit or in Thai takes none.
+  const last = chars.at(-1)!;
+  if (acronym) body += 's?';
+  else if (/[yY]/.test(last) && chars.length > 2) body = `${body.slice(0, -letter(last).length)}(?:[yY](?:[sS]|[eE][dD]|[iI][nN][gG])?|[iI][eE][sSdD])`;
+  else if (/[eE]/.test(last) && chars.length > 2) body = `${body.slice(0, -letter(last).length)}(?:[eE](?:[sSdD]|[iI][nN][gG])?|[iI][nN][gG])`;
+  else if (LETTER.test(last)) body += '(?:[sS]|[eE][sS]|[eE][dD]|[iI][nN][gG])?';
+
+  // Not the end of a file name either: the `dll` of `ntdll.dll` is not the word DLL.
+  const before = WORD.test(chars[0]) ? '(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]\\.)' : '';
+  const after = WORD.test(last) ? '(?![A-Za-z0-9_])' : '';
   return before + body + after;
 }
 
 function compile(terms: Term[]): Glossary {
   const byName = new Map<string, Term>();
-  for (const term of terms) {
-    for (const name of [term.term, ...(term.aliases ?? [])].map(spaced)) {
-      byName.set(isAcronym(name) ? name : name.toLowerCase(), term);
-    }
-  }
+  for (const term of terms) for (const name of [term.term, ...(term.aliases ?? [])].map(spaced)) byName.set(name, term);
   // Longest first, so `stack canary` wins over `canary` at the same place.
-  const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(nameSource);
+  const names = [...byName].sort(([a], [b]) => b.length - a.length).map(([name, term]) => ({ term, source: nameSource(name) }));
   return {
     byId: new Map(terms.map((term) => [term.id, term])),
-    byName,
+    names: names.map(({ term, source }) => ({ term, whole: new RegExp(`^(?:${source})$`) })),
     explicit: new RegExp(TERM_LINK, 'g'),
-    all: new RegExp([TERM_LINK, ...names].join('|'), 'g'),
+    all: new RegExp([TERM_LINK, ...names.map(({ source }) => `(${source})`)].join('|'), 'g'),
   };
 }
 
-/** The term a piece of text names: as an acronym when written like one, else whatever its case. */
-function find({ byName }: Glossary, written: string) {
+/** `[[...]]` has two groups of its own; the names of `all` come after them. */
+const NAME_GROUPS = 3;
+
+/** The term a piece of text is a name of, in any of the ways a name may be typed. */
+function find({ names }: Glossary, written: string) {
   const name = spaced(written);
-  return byName.get(name) ?? byName.get(name.toLowerCase());
+  return names.find(({ whole }) => whole.test(name))?.term;
 }
 
 let cache: { mtime: number; glossary: Glossary } | undefined;
@@ -150,9 +183,8 @@ function marker(glossary: Glossary, auto: boolean) {
     );
   };
 
-  /** The first automatic match of a term on the page, or nothing when it was marked before. */
-  const first = (name: string) => {
-    const term = find(glossary, name);
+  /** A term the first time it is found on the page, or nothing when it was marked before. */
+  const first = (term: Term | undefined) => {
     if (!term || seen.has(term.id)) return undefined;
     seen.add(term.id);
     return term;
@@ -170,9 +202,11 @@ function marker(glossary: Glossary, auto: boolean) {
     return marked(term, words);
   };
 
-  const automatic = (written: string) => {
-    const term = first(written);
-    return term && marked(term, text(written));
+  const automatic = (match: RegExpExecArray) => {
+    // The group that matched says which name it was.
+    const index = match.findIndex((group, i) => i >= NAME_GROUPS && group !== undefined);
+    const term = first(glossary.names[index - NAME_GROUPS]?.term);
+    return term && marked(term, text(match[0]));
   };
 
   /** A text node cut into plain text and marked terms; nothing when it holds no term. */
@@ -181,7 +215,7 @@ function marker(glossary: Glossary, auto: boolean) {
     let from = 0;
     for (const match of value.matchAll(auto && reading === 'running' ? glossary.all : glossary.explicit)) {
       // Group 1 is the name inside [[...]]; without it the match is a term in plain text.
-      const node = match[1] === undefined ? automatic(match[0]) : explicit(match[0], match[1], match[2], reading);
+      const node = match[1] === undefined ? automatic(match) : explicit(match[0], match[1], match[2], reading);
       if (!node) continue;
       if (match.index > from) parts.push(text(value.slice(from, match.index)));
       parts.push(node);
@@ -203,7 +237,7 @@ function marker(glossary: Glossary, auto: boolean) {
             if (parts) ctx.replaceNode(child as never, parts as never);
           } else if (child.tagName === 'code') {
             // Inline code names things too (`canary`), but only as a whole, never a part of it.
-            const term = reading === 'running' && auto && first(ctx.textContent(child as never));
+            const term = reading === 'running' && auto && first(find(glossary, ctx.textContent(child as never)));
             if (term) ctx.wrapNode(child as never, marked(term) as never);
           } else if (child.type === 'element' && !isClosed(child)) {
             walk(child, readingOf(child, reading));

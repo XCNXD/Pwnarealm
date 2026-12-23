@@ -1,53 +1,230 @@
 # ศัพท์ที่ชี้แล้วเห็นความหมายในทุกหน้า และรวมอยู่ที่ /glossary/
 # id: ใช้ใน [[id]] · term: ชื่อที่โชว์ · aliases: คำอื่นที่หมายถึงสิ่งเดียวกัน
 # short: ความหมายสั้น ๆ ใช้ `code` และ [ลิงก์](/...) ได้ · link: บทที่อธิบายละเอียด
+- id: access-violation
+  term: access violation
+  short: "ชื่อบน Windows ของ segmentation fault: exception รหัส `0xC0000005` ที่เกิดเมื่ออ่าน เขียน หรือรัน memory ที่ไม่มีสิทธิ์"
+- id: allocator
+  term: allocator
+  aliases: [memory allocator]
+  short: "ส่วนที่จัดการ heap: แบ่ง memory ให้ตอน `malloc` และรับคืนตอน `free` เช่น ptmalloc ของ glibc หรือ NT Heap ของ Windows"
+- id: arbitrary-read
+  term: arbitrary read
+  aliases: [AAR]
+  short: ความสามารถในการอ่านค่าจาก address ที่ต้องการ ใช้ leak ข้อมูลเพื่อข้าม ASLR หรืออ่าน canary
+- id: arbitrary-write
+  term: arbitrary write
+  aliases: [write-what-where, AAW]
+  short: ความสามารถในการเขียนค่าที่ต้องการลง address ที่ต้องการ มักเป็นขั้นสุดท้ายก่อนคุม control flow
 - id: aslr
   term: ASLR
   aliases: [Address Space Layout Randomization]
   short: ระบบปฏิบัติการสุ่มตำแหน่งของ stack, heap และ library ใหม่ทุกครั้งที่รัน ทำให้เดา address ล่วงหน้าไม่ได้
   link: /pwnbook/userland/stack-based/pie/
+- id: assembly
+  term: assembly
+  aliases: [asm, assembly language]
+  short: ภาษาระดับต่ำที่แต่ละบรรทัดตรงกับคำสั่งของ CPU หนึ่งคำสั่ง
+- id: bad-characters
+  term: bad characters
+  aliases: [badchars, bad chars]
+  short: byte ที่ใส่ใน payload ไม่ได้เพราะฟังก์ชันที่รับ input จะหยุดอ่านหรือแปลงค่า เช่น `0x00` กับ `strcpy` หรือ `0x0a` กับ `gets`
 - id: base-address
   term: base address
   short: address แรกที่ไฟล์ถูกโหลดลง memory ตำแหน่งอื่นในไฟล์คือ base + offset เสมอ
   link: /pwnbook/userland/stack-based/pie/
+- id: big-endian
+  term: big endian
+  short: เก็บ byte ที่มีค่ามากที่สุดไว้ที่ address ต่ำสุด ตรงข้ามกับ little endian พบใน network protocol
+- id: binary
+  term: binary
+  short: ไฟล์โปรแกรมที่คอมไพล์เป็น machine code แล้ว เช่น ELF บน Linux หรือ PE บน Windows
+- id: breakpoint
+  term: breakpoint
+  short: จุดที่สั่งให้ debugger หยุดโปรแกรมไว้ เพื่อดูค่าใน register และ memory ณ ตอนนั้น
+- id: brute-force
+  term: brute force
+  aliases: [bruteforce]
+  short: ลองค่าที่เป็นไปได้ซ้ำ ๆ จนเจอค่าที่ถูก เช่น เดา canary ทีละ byte หรือเดา address ที่ ASLR สุ่มไม่กี่ bit
 - id: buffer-overflow
   term: buffer overflow
-  aliases: [BOF, stack overflow]
+  aliases: [BOF, stack overflow, stack buffer overflow, stack-based buffer overflow, stack smashing]
   short: เขียนข้อมูลยาวเกินขนาด buffer จนล้นไปทับข้อมูลที่อยู่ติดกัน
   link: /pwnbook/userland/stack-based/buffer-overflow/
+- id: c-runtime
+  term: C Runtime
+  aliases: [CRT]
+  short: โค้ดที่คอมไพเลอร์ใส่มาให้ทุกโปรแกรม C ทำงานก่อน `main` เพื่อเตรียม heap, argument และ stack cookie
 - id: calling-convention
   term: calling convention
   short: ข้อตกลงว่าส่ง argument ผ่านไหน บน Linux x86-64 คือ `rdi` `rsi` `rdx` `rcx` `r8` `r9` แล้วค่อยลง stack ค่าที่คืนอยู่ใน `rax`
 - id: canary
   term: canary
-  aliases: [stack canary]
+  aliases: [stack canary, stack protector, SSP]
   short: ค่าสุ่มที่วางไว้ก่อน saved rbp ถ้าค่าเปลี่ยนตอนจบฟังก์ชัน โปรแกรมจะหยุดทันที ใช้จับการล้นของ stack
+- id: cet
+  term: CET
+  aliases: [Control-flow Enforcement Technology]
+  short: เทคโนโลยีของ Intel ที่ใช้ hardware ช่วยกัน ROP ประกอบด้วย shadow stack และ indirect branch tracking
+  link: /pwnbook/windows/fundamental/windows-mitigations/
+- id: cfg
+  term: CFG
+  aliases: [Control Flow Guard]
+  short: mitigation ของ Windows ที่ตรวจก่อนทุก indirect call ว่าปลายทางเป็นจุดเริ่มฟังก์ชันที่ถูกต้องหรือไม่
+  link: /pwnbook/windows/fundamental/windows-mitigations/
+- id: checksec
+  term: checksec
+  short: คำสั่งที่บอกว่า binary เปิด mitigation อะไรบ้าง เช่น canary, NX, PIE และ RELRO
+- id: chunk
+  term: chunk
+  aliases: [heap chunk]
+  short: ก้อน memory ที่ allocator แบ่งจาก heap ให้ตอน `malloc` มี header เก็บขนาดและสถานะอยู่ข้างหน้าข้อมูล
 - id: control-flow
   term: control flow
   short: ลำดับคำสั่งที่โปรแกรมจะรัน คุม `rip` ได้ก็คุม control flow ได้
+- id: ctf
+  term: CTF
+  aliases: [Capture The Flag]
+  short: การแข่งขันด้าน security ที่ต้องหา flag จากโจทย์ เช่น โจทย์ pwn ที่ต้อง exploit โปรแกรมเพื่ออ่านไฟล์ flag
+- id: cve
+  term: CVE
+  aliases: [Common Vulnerabilities and Exposures]
+  short: รหัสอ้างอิงสากลของช่องโหว่ที่เปิดเผยแล้ว เช่น CVE-2017-8869
+- id: dangling-pointer
+  term: dangling pointer
+  short: pointer ที่ยังชี้ไป memory ที่ถูก `free` ไปแล้ว เป็นต้นเหตุของ use-after-free
+- id: debugger
+  term: debugger
+  short: โปรแกรมที่ใช้รันโปรแกรมอื่นทีละขั้น หยุดตามจุดที่กำหนด และดูหรือแก้ register กับ memory ได้
+- id: device-driver
+  term: device driver
+  aliases: [driver, kernel driver, kernel module]
+  short: โค้ดที่โหลดเข้าไปทำงานใน kernel เพื่อคุยกับ hardware หรือเพิ่มความสามารถ bug ในส่วนนี้จึงเป็น bug ของ kernel
+- id: disassembly
+  term: disassembly
+  aliases: [disassemble, disassembler]
+  short: การแปลง machine code กลับเป็นคำสั่ง assembly ที่คนอ่านได้
+- id: dll
+  term: DLL
+  aliases: [Dynamic Link Library]
+  short: shared library ของ Windows โหลดเข้ามาใน process ตอนรัน เช่น `kernel32.dll` และ `ntdll.dll`
+  link: /pwnbook/windows/fundamental/introduction-to-windows-binary-exploitation/
+- id: double-free
+  term: double free
+  short: "`free` pointer เดิมซ้ำสองครั้ง ทำให้ chunk เดียวกันอยู่ใน free list สองที่ และถูกแจกออกไปซ้อนกันได้"
+- id: dynamic-linker
+  term: dynamic linker
+  aliases: [ld.so]
+  short: โปรแกรมที่โหลด shared library และเชื่อม address ของฟังก์ชันให้ตอนเริ่มรัน บน Linux คือ `ld.so`
+- id: egghunter
+  term: egghunter
+  aliases: [egg hunter]
+  short: shellcode ขนาดเล็กที่ไล่ค้น memory หา tag (egg) ที่วางไว้หน้า shellcode ตัวจริง แล้วกระโดดไปรัน ใช้เมื่อ buffer ที่ล้นได้เล็กเกินไป
+  link: /pwnbook/windows/stack-based/egghunter/
+- id: elf
+  term: ELF
+  aliases: [Executable and Linkable Format]
+  short: รูปแบบไฟล์ของโปรแกรมและ library บน Linux
+- id: exception-handler
+  term: exception handler
+  short: ฟังก์ชันที่ระบบเรียกเมื่อเกิด exception เช่น access violation
+- id: exploit
+  term: exploit
+  aliases: [exploitation]
+  short: โค้ดหรือ input ที่สร้างมาเพื่อใช้ช่องโหว่ให้โปรแกรมทำสิ่งที่ผู้โจมตีต้องการ
+- id: fastbin
+  term: fastbin
+  aliases: [fast bin]
+  short: free list แบบ singly linked ของ glibc สำหรับ chunk ขนาดเล็ก ใช้เมื่อ tcache ของขนาดนั้นเต็ม
+- id: format-string
+  term: format string
+  aliases: [format string bug, format string vulnerability, FSB]
+  short: ช่องโหว่ที่เกิดเมื่อ input ของผู้ใช้ถูกส่งเป็น format ของ `printf` ตรง ๆ ใช้ `%p` อ่าน memory และ `%n` เขียน memory ได้
+  link: /pwnbook/windows/format-string/format-string/
+- id: free-list
+  term: free list
+  aliases: [freelist]
+  short: รายการ chunk ที่ถูก `free` แล้วและรอแจกใหม่ ถ้าแก้ pointer ในรายการนี้ได้ `malloc` จะคืน address ที่เราเลือก
+- id: function-pointer
+  term: function pointer
+  short: pointer ที่เก็บ address ของฟังก์ชัน โปรแกรมจะกระโดดไปตามค่านี้ตอนเรียก จึงเป็นเป้าหมายยอดนิยมของการเขียนทับ
 - id: gadget
   term: gadget
   aliases: [ROP gadget]
   short: คำสั่งสั้น ๆ ที่มีอยู่แล้วในโปรแกรมและจบด้วย `ret` เอามาต่อกันเป็น ROP chain
   link: /pwnbook/userland/stack-based/rop/
+- id: gdb
+  term: gdb
+  aliases: [GNU Debugger]
+  short: debugger มาตรฐานบน Linux ใช้หยุดโปรแกรม ดู register และ memory ทีละขั้น
 - id: got
   term: GOT
   aliases: [Global Offset Table]
   short: ตารางที่เก็บ address จริงของฟังก์ชันใน library โปรแกรมกระโดดผ่านตารางนี้ เขียนทับได้ก็เปลี่ยนปลายทางได้
+- id: got-overwrite
+  term: GOT overwrite
+  short: เขียนทับ address ของฟังก์ชันใน GOT ให้เป็น address ที่เราต้องการ ครั้งต่อไปที่โปรแกรมเรียกฟังก์ชันนั้นจะกระโดดไปที่เราแทน ใช้ไม่ได้เมื่อเป็น Full RELRO
 - id: heap
   term: heap
   short: พื้นที่ memory ที่ขอใช้ตอนรันด้วย `malloc` และคืนด้วย `free`
+- id: heap-feng-shui
+  term: heap feng shui
+  aliases: [heap grooming]
+  short: จัดลำดับการจองและคืน memory ให้ chunk เรียงตัวตามที่ต้องการ เช่น ให้ object เป้าหมายมาอยู่ติดกับ chunk ที่ล้นได้
+- id: heap-overflow
+  term: heap overflow
+  aliases: [heap buffer overflow, heap-based buffer overflow]
+  short: เขียนเกินขนาดของ chunk บน heap จนไปทับ header หรือข้อมูลของ chunk ถัดไป
+- id: heap-spray
+  term: heap spray
+  short: จอง object จำนวนมากให้เต็ม heap ด้วยข้อมูลที่เราคุม เพื่อให้ตำแหน่งที่ต้องการมีข้อมูลของเราอยู่แน่นอน
+- id: iat
+  term: IAT
+  aliases: [Import Address Table]
+  short: ตารางใน PE ที่เก็บ address ของฟังก์ชันที่ import มาจาก DLL เทียบได้กับ GOT บน Linux
+  link: /pwnbook/windows/fundamental/windows-process-internals/
+- id: indirect-call
+  term: indirect call
+  aliases: [indirect jump, indirect branch]
+  short: การเรียกฟังก์ชันผ่าน address ที่อยู่ใน register หรือ memory เช่น `call rax` ถ้าคุมค่านั้นได้ก็คุมปลายทางได้
+- id: integer-overflow
+  term: integer overflow
+  short: ผลคำนวณเกินขนาดของตัวแปรแล้ววนกลับไปเป็นค่าเล็กหรือค่าติดลบ มักทำให้การตรวจขนาดผิดพลาดจนนำไปสู่ buffer overflow
+- id: kaslr
+  term: KASLR
+  aliases: [Kernel ASLR]
+  short: "ASLR ของ kernel: สุ่ม base address ของ kernel ใหม่ทุกครั้งที่ boot"
+- id: kernel
+  term: kernel
+  short: แกนของระบบปฏิบัติการ ทำงานด้วยสิทธิ์สูงสุด คุม hardware, memory และ process ทั้งหมด
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
 - id: kernel-panic
   term: kernel panic
   short: kernel เจอข้อผิดพลาดที่ไปต่อไม่ได้ ทั้งเครื่องจึงหยุด ต่างจากโปรแกรมทั่วไปที่ตายแค่ตัวเดียว
   link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: kernel32
+  term: kernel32.dll
+  aliases: [kernel32]
+  short: DLL หลักของ Windows API ฝั่ง userspace มีฟังก์ชันอย่าง `WinExec`, `VirtualProtect` และ `CreateProcess`
+- id: kpti
+  term: KPTI
+  aliases: [Kernel Page Table Isolation, KAISER]
+  short: แยก page table ของ kernel กับ userspace ออกจากกัน การกลับจาก kernel ไป userspace จึงต้องสลับ page table ก่อน
+- id: lazy-binding
+  term: lazy binding
+  short: การหา address จริงของฟังก์ชันใน library ตอนถูกเรียกครั้งแรก แล้วเก็บไว้ใน GOT ทำให้ GOT ต้องเขียนได้ระหว่างรัน
 - id: leak
   term: leak
-  aliases: [info leak]
+  aliases: [info leak, information leak]
   short: ทำให้โปรแกรมเผยค่าใน memory ออกมา เช่น address ของ library เพื่อเอาไปคำนวณตำแหน่งอื่น
+- id: lfh
+  term: LFH
+  aliases: [Low Fragmentation Heap]
+  short: allocator ชั้นหน้าของ Windows สำหรับ chunk ขนาดเล็กที่ถูกจองบ่อย แจก chunk ในตำแหน่งสุ่ม ทำให้เดาการเรียงตัวยาก
+  link: /pwnbook/windows/heap-based/introduction-to-windows-heap-exploitation/
 - id: libc
   term: libc
-  aliases: [glibc]
+  aliases: [glibc, C library]
   short: library มาตรฐานของภาษา C มีทั้ง `system` และข้อความ `/bin/sh` จึงเป็นเป้าหมายยอดนิยม
 - id: little-endian
   term: little endian
@@ -55,22 +232,71 @@
   short: เก็บ byte ท้ายสุดก่อน เช่น `0x401136` อยู่ใน memory เป็น `36 11 40`
 - id: lpe
   term: LPE
-  aliases: [Local Privilege Escalation, Privilege Escalation]
+  aliases: [Local Privilege Escalation, Privilege Escalation, privesc, ยกระดับสิทธิ์]
   short: ยกระดับสิทธิ์บนเครื่องที่เข้าถึงได้อยู่แล้ว เช่น จาก user ธรรมดาเป็น root
 - id: mitigation
   term: mitigation
+  aliases: [exploit mitigation]
   short: กลไกที่ทำให้โจมตีช่องโหว่ได้ยากขึ้น เช่น NX, canary, PIE ไม่ได้แก้ตัวช่องโหว่เอง
+- id: msvc
+  term: MSVC
+  aliases: [Microsoft Visual C++]
+  short: คอมไพเลอร์ C/C++ ของ Microsoft ตัวเลือกอย่าง `/GS` และ `/DYNAMICBASE` กำหนดว่า binary จะเปิด mitigation อะไร
+- id: nop-sled
+  term: NOP sled
+  aliases: [NOP slide, NOP]
+  short: คำสั่ง `nop` (`0x90`) ที่เรียงต่อกันหน้า shellcode กระโดดมาตกตรงไหนก็ไหลไปถึง shellcode ทำให้ไม่ต้องเดา address ให้แม่น
+- id: nt-heap
+  term: NT Heap
+  short: allocator ดั้งเดิมของ Windows ที่ process ส่วนใหญ่ใช้ ประกอบด้วย front-end (LFH) และ back-end
+  link: /pwnbook/windows/heap-based/introduction-to-windows-heap-exploitation/
+- id: ntdll
+  term: ntdll.dll
+  aliases: [ntdll]
+  short: DLL ชั้นล่างสุดของ userspace บน Windows ทุก process โหลดเสมอ เป็นทางผ่านไปสู่ syscall ของ kernel
+- id: null-byte
+  term: null byte
+  aliases: [null terminator]
+  short: byte ที่มีค่า `0x00` ใช้ปิดท้าย string ใน C ฟังก์ชันอย่าง `strcpy` จะหยุดเมื่อเจอ จึงมักใส่ไว้กลาง payload ไม่ได้
 - id: nx
   term: NX
-  aliases: [No-eXecute, DEP]
+  aliases: [No-eXecute, DEP, Data Execution Prevention, NX bit]
   short: ห้ามรันโค้ดในพื้นที่ที่เขียนได้ เช่น stack ทำให้วาง shellcode แล้วกระโดดไปรันไม่ได้
   link: /pwnbook/userland/stack-based/ret2stack/
+- id: off-by-one
+  term: off-by-one
+  short: bug ที่เขียนหรืออ่านเกินขอบเขตไปหนึ่งหน่วย มักเกิดจากเงื่อนไข loop ที่ใช้ `<=` แทน `<`
 - id: offset
   term: offset
   short: ระยะห่างเป็น byte จากจุดอ้างอิง เช่น จากต้น buffer ถึง return address
+- id: one-gadget
+  term: one gadget
+  aliases: [onegadget]
+  short: address เดียวใน libc ที่กระโดดไปแล้วได้ shell ทันที เพราะโค้ดตรงนั้นเรียก `execve("/bin/sh")` อยู่แล้ว ใช้ได้เมื่อค่าใน register และ stack ตรงตามเงื่อนไข
+- id: out-of-bounds
+  term: out-of-bounds
+  aliases: [OOB]
+  short: อ่านหรือเขียน memory นอกขอบเขตของ array หรือ buffer ที่จองไว้
+- id: padding
+  term: padding
+  short: byte ที่ใส่ให้เต็มระยะจนถึงจุดที่ต้องการเขียนทับ มักใช้ตัว `A` ซ้ำ ๆ
+- id: partial-overwrite
+  term: partial overwrite
+  short: เขียนทับแค่ byte ท้าย ๆ ของ address ส่วนที่ ASLR สุ่มจึงยังเหมือนเดิม ใช้เปลี่ยนปลายทางได้โดยไม่ต้อง leak
+  link: /pwnbook/windows/stack-based/aslr-bypass/
 - id: payload
   term: payload
   short: ข้อมูลที่เราส่งเข้าไปเพื่อให้ช่องโหว่ทำงานตามที่ต้องการ
+- id: pe
+  term: PE
+  aliases: [Portable Executable]
+  short: รูปแบบไฟล์ของโปรแกรม (`.exe`) และ library (`.dll`) บน Windows
+  link: /pwnbook/windows/fundamental/introduction-to-windows-binary-exploitation/
+- id: peb
+  term: PEB
+  aliases: [Process Environment Block]
+  short: โครงสร้างข้อมูลของแต่ละ process บน Windows เก็บรายชื่อ module ที่โหลด, base address และ heap ซึ่ง shellcode ใช้ไล่หา address ของ `kernel32.dll`
+  link: /pwnbook/windows/fundamental/windows-process-internals/
 - id: pie
   term: PIE
   aliases: [Position Independent Executable]
@@ -80,51 +306,236 @@
   term: PLT
   aliases: [Procedure Linkage Table]
   short: โค้ดสั้น ๆ ที่โปรแกรมใช้เรียกฟังก์ชันใน library โดยกระโดดไปยัง address ที่เก็บใน GOT
+- id: poc
+  term: PoC
+  aliases: [proof of concept]
+  short: โค้ดสั้น ๆ ที่พิสูจน์ว่าช่องโหว่มีอยู่จริงและใช้ได้ ยังไม่ต้องเป็น exploit เต็มรูปแบบ
+- id: pointer
+  term: pointer
+  short: ตัวแปรที่เก็บ address ของข้อมูลอื่น ถ้าเขียนทับ pointer ได้ก็เปลี่ยนที่ที่โปรแกรมจะอ่าน เขียน หรือกระโดดไปได้
+- id: privilege-ring
+  term: privilege ring
+  aliases: [protection ring]
+  short: ระดับสิทธิ์ของ CPU ตั้งแต่ ring 0 (สูงสุด ใช้โดย kernel) ถึง ring 3 (ต่ำสุด ใช้โดยโปรแกรมทั่วไป)
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: pwnable
+  term: pwnable
+  aliases: [pwn, binary exploitation]
+  short: หมวดของ CTF และงาน security ที่ว่าด้วยการหาและใช้ช่องโหว่ใน binary เพื่อคุมโปรแกรม
+  link: /pwnbook/getting-started/readme/
+- id: pwndbg
+  term: pwndbg
+  short: ส่วนเสริมของ gdb สำหรับงาน exploit แสดง register, stack และโค้ดรอบจุดที่หยุดให้ทุกครั้ง
 - id: pwntools
   term: pwntools
   short: library ของ Python สำหรับเขียน exploit มี `p64` `process` `remote` `ELF` ให้ใช้
 - id: race-condition
   term: race condition
   short: ผลลัพธ์เปลี่ยนตามว่าใครทำงานก่อน ถ้าแทรกจังหวะได้ก็ทำให้โปรแกรมใช้ข้อมูลผิดชุด
+- id: rbp
+  term: rbp
+  aliases: [ebp, base pointer, frame pointer]
+  short: register ที่ชี้ฐานของ stack frame ปัจจุบัน ตัวแปร local มักอ้างเป็นระยะจากค่านี้ (บน 32-bit ชื่อ `ebp`)
 - id: rce
   term: RCE
   aliases: [Remote Code Execution]
   short: รันโค้ดบนเครื่องเป้าหมายจากระยะไกล
+- id: register
+  term: register
+  short: ที่เก็บข้อมูลขนาดเล็กใน CPU เช่น `rax` `rdi` `rsp` คำสั่งเกือบทุกคำสั่งอ่านหรือเขียนค่าผ่าน register
 - id: relro
   term: RELRO
+  aliases: [Full RELRO, Partial RELRO]
   short: ทำให้ GOT อ่านได้อย่างเดียว แบบ Full ปิดการเขียนทับ GOT ทั้งหมด แบบ Partial ยังเขียนบางส่วนได้
+- id: ret
+  term: ret
+  short: คำสั่งที่ pop return address จากบนสุดของ stack ไปใส่ `rip` ใช้ตอนจบฟังก์ชัน
+- id: ret2libc
+  term: ret2libc
+  aliases: [return to libc]
+  short: เขียนทับ return address ให้ไปเรียกฟังก์ชันใน libc เช่น `system("/bin/sh")` ไม่ต้องมี shellcode จึงข้าม NX ได้
+- id: ret2plt
+  term: ret2plt
+  aliases: [return to plt]
+  short: กระโดดไปที่ PLT ของฟังก์ชันที่โปรแกรม import ไว้ เช่น `puts@plt` มักใช้พิมพ์ค่าใน GOT เพื่อ leak address ของ libc
+- id: ret2shellcode
+  term: ret2shellcode
+  aliases: [ret2stack, return to shellcode, return to stack]
+  short: วาง shellcode ไว้ใน memory ที่รันได้ แล้วเขียนทับ return address ให้กระโดดไปรัน ใช้ได้เมื่อ NX ปิด
+  link: /pwnbook/userland/stack-based/ret2stack/
+- id: ret2usr
+  term: ret2usr
+  aliases: [return to user]
+  short: ให้ kernel กระโดดไปรันโค้ดที่วางไว้ใน userspace ด้วยสิทธิ์ ring 0 ใช้ไม่ได้เมื่อเปิด SMEP
+- id: ret2win
+  term: ret2win
+  aliases: [return to win]
+  short: เขียนทับ return address ให้ชี้ไปฟังก์ชันที่มีอยู่แล้วในโปรแกรม เช่น ฟังก์ชันที่พิมพ์ flag
+  link: /pwnbook/userland/stack-based/ret2win/
 - id: return-address
   term: return address
+  aliases: [saved rip, saved eip]
   short: address ที่ `call` เก็บไว้บน stack เพื่อให้ `ret` รู้ว่าต้องกลับไปที่ไหน
   link: /pwnbook/userland/stack-based/ret2win/
+- id: reverse-engineering
+  term: reverse engineering
+  aliases: [reversing]
+  short: การวิเคราะห์โปรแกรมที่ไม่มี source code เพื่อเข้าใจว่ามันทำงานยังไง
+- id: ring-0
+  term: ring 0
+  aliases: [kernel mode, supervisor mode]
+  short: ระดับสิทธิ์สูงสุดของ CPU ที่ kernel ทำงานอยู่ รันคำสั่งได้ทุกคำสั่งและเข้าถึง memory ได้ทั้งหมด
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: ring-3
+  term: ring 3
+  aliases: [user mode]
+  short: ระดับสิทธิ์ต่ำสุดของ CPU ที่โปรแกรมทั่วไปทำงานอยู่ จะแตะ hardware หรือ memory ของ kernel ต้องขอผ่าน syscall
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: rip
+  term: rip
+  aliases: [eip, instruction pointer, program counter]
+  short: register ที่เก็บ address ของคำสั่งถัดไปที่ CPU จะรัน ใครคุมค่านี้ได้ก็คุม control flow ได้ (บน 32-bit ชื่อ `eip`)
 - id: rop
   term: ROP
   aliases: [Return Oriented Programming, ROP chain]
   short: ต่อ gadget หลายตัวบน stack ให้ `ret` พาไปทีละตัว ใช้เมื่อรัน shellcode ไม่ได้
   link: /pwnbook/userland/stack-based/rop/
+- id: ropgadget
+  term: ROPgadget
+  short: เครื่องมือค้นหา gadget ใน binary สำหรับประกอบ ROP chain
+- id: rsp
+  term: rsp
+  aliases: [esp, stack pointer]
+  short: register ที่ชี้ไปยังบนสุดของ stack คำสั่ง `push` กับ `pop` จะเลื่อนค่านี้ (บน 32-bit ชื่อ `esp`)
+- id: safeseh
+  term: SafeSEH
+  short: mitigation ที่ให้ module เก็บรายชื่อ handler ที่ถูกต้องไว้ handler ที่ไม่อยู่ในรายชื่อจะไม่ถูกเรียก
 - id: saved-rbp
   term: saved rbp
+  aliases: [saved ebp, saved base pointer, saved frame pointer]
   short: ค่า `rbp` ของฟังก์ชันที่เรียกเรามา เก็บไว้บน stack ก่อนถึง return address
+- id: segfault
+  term: segmentation fault
+  aliases: [segfault, SIGSEGV]
+  short: โปรแกรมถูกระบบปฏิบัติการหยุดเพราะเข้าถึง memory ที่ไม่มีสิทธิ์ มักเป็นสัญญาณแรกว่าเราเขียนทับอะไรบางอย่างสำเร็จ
+- id: seh
+  term: SEH
+  aliases: [Structured Exception Handling, SEH chain]
+  short: ระบบจัดการ exception ของ Windows บน 32-bit เก็บ handler เป็น linked list บน stack จึงเขียนทับได้ด้วย buffer overflow
+  link: /pwnbook/windows/stack-based/seh-overwrite/
+- id: seh-overwrite
+  term: SEH overwrite
+  short: เขียนทับ pointer ของ exception handler บน stack แล้วทำให้โปรแกรมพัง เพื่อให้ Windows กระโดดไปตาม address ที่เราใส่ ไม่ต้องรอให้ฟังก์ชัน `ret`
+  link: /pwnbook/windows/stack-based/seh-overwrite/
+- id: sehop
+  term: SEHOP
+  aliases: [SEH Overwrite Protection]
+  short: mitigation ที่ตรวจว่า SEH chain ยังต่อกันไปจนถึง handler ตัวสุดท้ายของระบบ ถ้าโดนเขียนทับจนขาดจะไม่เรียก handler
+- id: shadow-space
+  term: shadow space
+  aliases: [home space]
+  short: พื้นที่ 32 byte (`0x20`) ที่ผู้เรียกต้องเว้นไว้บน stack ให้ฟังก์ชันที่ถูกเรียกเสมอ ตาม calling convention ของ Windows x64
+  link: /pwnbook/windows/fundamental/introduction-to-windows-binary-exploitation/
+- id: shadow-stack
+  term: shadow stack
+  short: stack สำรองที่ CPU เก็บ return address ไว้อีกชุด ตอน `ret` ถ้าค่าไม่ตรงกับบน stack ปกติ โปรแกรมจะหยุด การเขียนทับ return address จึงใช้ไม่ได้
+  link: /pwnbook/windows/fundamental/windows-mitigations/
+- id: shared-library
+  term: shared library
+  aliases: [shared object, dynamic library]
+  short: ไฟล์โค้ดที่หลายโปรแกรมโหลดมาใช้ร่วมกันตอนรัน เช่น `libc.so.6` บน Linux หรือ DLL บน Windows
 - id: shellcode
   term: shellcode
+  aliases: [shell code]
   short: คำสั่งเครื่องชุดสั้น ๆ ที่ใส่เข้าไปรันเอง ส่วนใหญ่เปิด shell ให้
   link: /pwnbook/userland/stack-based/ret2stack/
+- id: smap
+  term: SMAP
+  aliases: [Supervisor Mode Access Prevention]
+  short: ห้าม CPU ที่อยู่ใน ring 0 อ่านหรือเขียน memory ของ userspace โดยตรง กันการวาง ROP chain หรือข้อมูลปลอมไว้ฝั่ง user
+- id: smep
+  term: SMEP
+  aliases: [Supervisor Mode Execution Prevention]
+  short: ห้าม CPU ที่อยู่ใน ring 0 รันโค้ดจาก memory ของ userspace ใช้กัน ret2usr
+- id: srop
+  term: SROP
+  aliases: [Sigreturn Oriented Programming]
+  short: ใช้ syscall `sigreturn` โหลดค่า register ทั้งชุดจาก stack ที่เราปลอมขึ้น ได้คุมทุก register ด้วย gadget เดียว
 - id: stack
   term: stack
   short: พื้นที่ memory ของแต่ละฟังก์ชัน เก็บตัวแปร, saved rbp และ return address โตจาก address สูงลงต่ำ
+- id: stack-alignment
+  term: stack alignment
+  short: ข้อกำหนดของ x86-64 ว่า `rsp` ต้องหารด้วย 16 ลงตัวตอนเรียกฟังก์ชัน ถ้าไม่ตรง คำสั่งอย่าง `movaps` จะทำให้โปรแกรมพัง มักแก้ด้วยการเพิ่ม gadget `ret` อีกหนึ่งตัว
+- id: stack-cookie
+  term: stack cookie
+  aliases: [/GS, GS cookie, security cookie]
+  short: ชื่อของ canary บน Windows คอมไพเลอร์ MSVC ใส่ให้เมื่อเปิด `/GS` ถ้าค่าเปลี่ยนตอนจบฟังก์ชัน โปรแกรมจะหยุดด้วยรหัส `0xC0000409`
+  link: /pwnbook/windows/fundamental/windows-mitigations/
 - id: stack-frame
   term: stack frame
   short: ช่วงของ stack ที่เป็นของฟังก์ชันหนึ่ง อยู่ระหว่าง `rsp` กับ return address
+- id: stack-pivot
+  term: stack pivot
+  aliases: [stack pivoting]
+  short: ย้าย `rsp` ไปยัง memory ที่เราคุมข้อมูลได้ เช่น heap หรือ buffer อื่น เพื่อให้มีที่วาง ROP chain พอ
+- id: symbol
+  term: symbol
+  aliases: [debug symbol]
+  short: ชื่อฟังก์ชันและตัวแปรที่เก็บไว้ใน binary หรือไฟล์แยก (เช่น `.pdb`) ทำให้ debugger แสดงชื่อแทน address ได้
 - id: syscall
   term: syscall
   aliases: [system call]
   short: วิธีที่โปรแกรมขอให้ kernel ทำงานแทน เช่น อ่านไฟล์หรือสร้าง process
   link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: tcache
+  term: tcache
+  aliases: [thread cache]
+  short: ที่พัก chunk ขนาดเล็กที่เพิ่ง `free` ของแต่ละ thread ใน glibc ตั้งแต่ 2.26 ตรวจสอบน้อย จึงมักเป็นเป้าหมายแรกของการโจมตี heap
+- id: teb
+  term: TEB
+  aliases: [Thread Environment Block, TIB]
+  short: โครงสร้างข้อมูลของแต่ละ thread บน Windows เก็บขอบเขตของ stack, หัวของ SEH chain และ pointer ไป PEB เข้าถึงผ่าน `fs` (32-bit) หรือ `gs` (64-bit)
+  link: /pwnbook/windows/fundamental/windows-process-internals/
 - id: uaf
   term: use-after-free
   aliases: [UAF]
   short: ใช้ pointer ต่อหลังจาก `free` ไปแล้ว ถ้ามีของใหม่มาอยู่ที่เดิม โปรแกรมจะอ่านหรือเขียนผิดชิ้น
+- id: unsorted-bin
+  term: unsorted bin
+  short: free list ที่ chunk ขนาดใหญ่เข้าไปพักก่อนถูกจัดเข้า bin ตามขนาด pointer ของ chunk ในนี้ชี้เข้าไปใน libc จึงใช้ leak address ของ libc ได้
 - id: userspace
   term: userspace
   aliases: [user space, userland]
   short: ฝั่งที่โปรแกรมทั่วไปทำงาน แตะ hardware หรือ memory ของ kernel ตรง ๆ ไม่ได้
+- id: virtualalloc
+  term: VirtualAlloc
+  short: Windows API ที่จอง memory ใหม่พร้อมกำหนดสิทธิ์ ใช้จองพื้นที่ที่ทั้งเขียนและรันได้สำหรับวาง shellcode
+- id: virtualprotect
+  term: VirtualProtect
+  short: Windows API ที่เปลี่ยนสิทธิ์ของ memory นิยมเรียกผ่าน ROP เพื่อทำให้บริเวณที่วาง shellcode รันได้ แล้วข้าม DEP
+  link: /pwnbook/windows/stack-based/rop-virtualprotect/
+- id: vulnerability
+  term: vulnerability
+  aliases: [ช่องโหว่]
+  short: ข้อผิดพลาดในโปรแกรมที่ทำให้ผู้โจมตีทำสิ่งที่ผู้เขียนไม่ได้ตั้งใจให้ทำได้
+- id: windbg
+  term: WinDbg
+  short: debugger ของ Microsoft สำหรับ Windows ใช้ได้ทั้งกับโปรแกรมทั่วไปและ kernel
+  link: /pwnbook/windows/fundamental/windbg-basics/
+- id: winexec
+  term: WinExec
+  short: Windows API ใน `kernel32.dll` ที่รันคำสั่งจาก string นิยมใช้ใน shellcode เพราะรับแค่สอง argument
+- id: x64dbg
+  term: x64dbg
+  aliases: [x32dbg]
+  short: debugger แบบมีหน้าต่างสำหรับ Windows นิยมใช้กับงาน reverse engineering และ exploit
+  link: /pwnbook/windows/fundamental/x64dbg-basics/
+- id: x86
+  term: x86
+  aliases: [i386]
+  short: สถาปัตยกรรม CPU 32-bit ของ Intel register กว้าง 32 bit เช่น `eax` และ argument ส่วนใหญ่ส่งผ่าน stack
+- id: x86-64
+  term: x86-64
+  aliases: [x64, amd64]
+  short: สถาปัตยกรรม CPU 64-bit ที่ PC ส่วนใหญ่ใช้ register กว้าง 64 bit เช่น `rax` และ address กว้าง 8 byte
