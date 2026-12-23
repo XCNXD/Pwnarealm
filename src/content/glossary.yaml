@@ -202,6 +202,11 @@
   term: kernel panic
   short: kernel เจอข้อผิดพลาดที่ไปต่อไม่ได้ ทั้งเครื่องจึงหยุด ต่างจากโปรแกรมทั่วไปที่ตายแค่ตัวเดียว
   link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: kernel-space
+  term: kernel space
+  aliases: [kernelspace, kernel land, kernelland]
+  short: ฝั่งที่ kernel ทำงาน อยู่ใน ring 0 และมี memory ของตัวเอง โปรแกรมทั่วไปเข้ามาไม่ได้ ต้องขอผ่าน syscall
+  link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
 - id: kernel32
   term: kernel32.dll
   aliases: [kernel32]
@@ -506,7 +511,7 @@
   short: free list ที่ chunk ขนาดใหญ่เข้าไปพักก่อนถูกจัดเข้า bin ตามขนาด pointer ของ chunk ในนี้ชี้เข้าไปใน libc จึงใช้ leak address ของ libc ได้
 - id: userspace
   term: userspace
-  aliases: [user space, userland]
+  aliases: [user space, userland, user land]
   short: ฝั่งที่โปรแกรมทั่วไปทำงาน แตะ hardware หรือ memory ของ kernel ตรง ๆ ไม่ได้
 - id: virtualalloc
   term: VirtualAlloc
