@@ -1,12 +1,15 @@
 ---
 title: Egghunter
 order: 60
-draft: true
+draft: false
 description: ที่ไม่พอวาง shellcode ทำยังไงดี ? ก็ส่ง shellcode ตัวจิ๋วไปตามหา shellcode ตัวจริงสิ
 cover: /images/pwnbook/windows/stack-based/egghunter/cover.png
 downloads:
   - name: win-egghunter.zip
     url: /downloads/pwnbook/windows/win-egghunter.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

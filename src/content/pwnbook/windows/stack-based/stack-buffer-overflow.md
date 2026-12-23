@@ -1,12 +1,15 @@
 ---
 title: Stack Buffer Overflow
 order: 10
-draft: true
+draft: false
 description: Buffer Overflow เจ้าเก่า แต่คราวนี้ย้ายบ้านมาอยู่บน Windows
 cover: /images/pwnbook/windows/stack-based/stack-buffer-overflow/cover.png
 downloads:
   - name: win-bof.zip
     url: /downloads/pwnbook/windows/win-bof.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

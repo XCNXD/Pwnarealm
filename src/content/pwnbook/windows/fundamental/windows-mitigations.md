@@ -1,9 +1,12 @@
 ---
 title: Windows Mitigations
 order: 20
-draft: true
+draft: false
 description: กำแพงแต่ละชั้นที่ Windows เอามาขวางเราไว้
 cover: /images/pwnbook/windows/fundamental/windows-mitigations/checksec.png
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

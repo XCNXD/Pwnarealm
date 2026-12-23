@@ -1,12 +1,15 @@
 ---
 title: ASLR Bypass
 order: 70
-draft: true
+draft: false
 description: เลิกปิด ASLR กันได้แล้ว มาดูวิธี leak address และ Partial Overwrite ที่บน Windows แม่นกว่า Linux เยอะ
 cover: /images/pwnbook/windows/stack-based/aslr-bypass/cover.png
 downloads:
   - name: win-aslr.zip
     url: /downloads/pwnbook/windows/win-aslr.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

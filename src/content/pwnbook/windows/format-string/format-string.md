@@ -1,12 +1,15 @@
 ---
 title: Format String
 order: 10
-draft: true
+draft: false
 description: printf(buf) บน Windows ต่างจาก Linux ยังไง และ เอาไปทำอะไรได้บ้าง
 cover: /images/pwnbook/windows/format-string/format-string/fmt-calc.png
 downloads:
   - name: win-fmt.zip
     url: /downloads/pwnbook/windows/win-fmt.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

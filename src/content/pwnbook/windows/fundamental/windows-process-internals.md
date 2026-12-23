@@ -1,12 +1,15 @@
 ---
 title: Windows Process Internals
 order: 16
-draft: true
+draft: false
 description: ตั้งแต่ดับเบิลคลิก .exe ไปจนถึง main() เกิดอะไรขึ้นบ้าง
 cover: /images/pwnbook/windows/fundamental/windows-process-internals/teb-stack.png
 downloads:
   - name: win-demo.zip
     url: /downloads/pwnbook/windows/win-demo.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

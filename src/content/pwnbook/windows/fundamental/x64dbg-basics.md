@@ -1,12 +1,15 @@
 ---
 title: x64dbg Basics
 order: 14
-draft: true
+draft: false
 description: debugger อีกตัวที่หน้าตาเป็นมิตรกว่า WinDbg เห็น register, stack และ memory พร้อมกันในจอเดียว
 cover: /images/pwnbook/windows/fundamental/x64dbg-basics/x64dbg-bp.png
 downloads:
   - name: win-demo.zip
     url: /downloads/pwnbook/windows/win-demo.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

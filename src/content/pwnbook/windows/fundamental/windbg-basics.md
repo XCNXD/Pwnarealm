@@ -1,12 +1,15 @@
 ---
 title: WinDbg Basics
 order: 13
-draft: true
+draft: false
 description: หัดใช้ WinDbg ตั้งแต่เปิดโปรแกรม วาง breakpoint ไปจนถึงอ่าน memory
 cover: /images/pwnbook/windows/fundamental/windbg-basics/windbg-bp.png
 downloads:
   - name: win-demo.zip
     url: /downloads/pwnbook/windows/win-demo.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ

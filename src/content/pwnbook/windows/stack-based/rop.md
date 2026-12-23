@@ -1,12 +1,15 @@
 ---
 title: ROP (Return Oriented Programming)
 order: 30
-draft: true
+draft: false
 description: ต่อ gadget เหมือนเดิม แต่คราวนี้ต้องเล่นตามกติกาของ Windows
 cover: /images/pwnbook/windows/stack-based/rop/cover.png
 downloads:
   - name: win-rop.zip
     url: /downloads/pwnbook/windows/win-rop.zip
+author:
+  name: Vicxyle
+  url: https://github.com/accuratelyzVicxyle
 ---
 
 # บทนำ
