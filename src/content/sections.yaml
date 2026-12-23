@@ -22,5 +22,5 @@
   order: 50
 - id: kernel/fundamental
   title: "Linux Kernel space: Fundamental"
-  description: พื้นฐานสำหรับ Kernel
+  description: พื้นฐานสำหรับ Kernel และ พื้นฐานก่อน Exploitation ในฝั่ง Supervisor
   order: 60

@@ -8,7 +8,7 @@
   "branch": "main",
   "author": {
     "name": "Natsuiro_XCN",
-    "bio": "pwner!",
+    "bio": "Pwner From Thailand!",
     "avatar": "/logo.webp",
     "links": [
       {
@@ -17,9 +17,19 @@
         "icon": "github"
       },
       {
+        "label": "Natsuiro Xcn",
+        "href": "https://www.facebook.com/profile.php?id=100074002146335",
+        "icon": "facebook"
+      },
+      {
         "label": "Medium",
         "href": "https://medium.com/@netorika",
         "icon": "medium"
+      },
+      {
+        "label": "Youtube",
+        "href": "https://www.youtube.com/@natsuth8475",
+        "icon": "youtube"
       }
     ]
   },
