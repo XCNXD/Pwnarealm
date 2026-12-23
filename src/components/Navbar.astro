@@ -1,0 +1,153 @@
+---
+import Search from '@lucide/astro/icons/search';
+import Palette from '@lucide/astro/icons/palette';
+import Sun from '@lucide/astro/icons/sun';
+import Moon from '@lucide/astro/icons/moon';
+import Monitor from '@lucide/astro/icons/monitor';
+import Menu from '@lucide/astro/icons/menu';
+import { site } from '../site.config';
+
+const path = Astro.url.pathname;
+const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+---
+
+<!-- Its own transition group, not animated: the bar stays put while the page under it cross-fades. -->
+<nav
+  class="sticky top-3 z-40 mx-auto mt-3 max-w-6xl px-4"
+  transition:persist="navbar"
+  transition:name="navbar"
+  transition:animate="none"
+>
+  <div class="card flex h-16 items-center gap-2 px-3 backdrop-blur-md [background:color-mix(in_oklch,var(--card-bg)_85%,transparent)]">
+    <a href="/" class="btn-ghost !px-2 font-extrabold tracking-tight">
+      <img src="/logo.webp" alt="" class="size-8 rounded-lg" />
+      <span class="text-lg">Pwn<span class="text-primary">ArEalm</span></span>
+    </a>
+
+    <ul class="mx-auto hidden items-center gap-1 md:flex">
+      {
+        site.nav.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              data-nav={item.href}
+              class:list={['btn-ghost', isActive(item.href) && '!bg-primary-soft !text-primary-strong']}
+            >
+              {item.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="ml-auto flex items-center gap-1 md:ml-0">
+      <a href="/search/" class="icon-btn" aria-label="ค้นหา"><Search size={20} /></a>
+
+      <div class="relative">
+        <button class="icon-btn" data-popover="hue" aria-label="เปลี่ยนสีธีม"><Palette size={20} /></button>
+        <div data-panel="hue" class="card absolute top-12 right-0 hidden w-72 p-4 shadow-xl">
+          <div class="mb-3 flex items-center justify-between text-sm font-bold">
+            <span>สีธีม</span>
+            <button data-hue-reset class="chip">รีเซ็ต</button>
+          </div>
+          <input
+            data-hue
+            type="range"
+            min="0"
+            max="360"
+            step="5"
+            class="h-6 w-full cursor-pointer appearance-none rounded-lg [background:linear-gradient(to_right,oklch(0.75_0.13_0),oklch(0.75_0.13_60),oklch(0.75_0.13_120),oklch(0.75_0.13_180),oklch(0.75_0.13_240),oklch(0.75_0.13_300),oklch(0.75_0.13_360))]"
+          />
+        </div>
+      </div>
+
+      <button class="icon-btn" data-theme-toggle aria-label="สลับโหมดมืด/สว่าง">
+        <Sun size={20} class="theme-icon hidden" data-mode="light" />
+        <Moon size={20} class="theme-icon" data-mode="dark" />
+        <Monitor size={20} class="theme-icon hidden" data-mode="auto" />
+      </button>
+
+      <div class="relative md:hidden">
+        <button class="icon-btn" data-popover="menu" aria-label="เมนู"><Menu size={20} /></button>
+        <ul data-panel="menu" class="card absolute top-12 right-0 hidden w-48 p-2 shadow-xl">
+          {
+            site.nav.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  data-nav={item.href}
+                  class:list={['btn-ghost w-full !justify-start', isActive(item.href) && '!bg-primary-soft !text-primary-strong']}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<script>
+  import { site } from '../site.config';
+
+  const order = ['light', 'dark', 'auto'] as const;
+  type Mode = (typeof order)[number];
+  const applyTheme = () => (window as unknown as { applyTheme: () => void }).applyTheme();
+
+  function syncThemeIcon() {
+    const mode = (localStorage.getItem('theme') ?? 'dark') as Mode;
+    document.querySelectorAll<SVGElement>('.theme-icon').forEach((el) => {
+      el.classList.toggle('hidden', el.dataset.mode !== mode);
+    });
+  }
+
+  function syncActiveLink() {
+    const path = location.pathname;
+    document.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => {
+      const href = a.dataset.nav!;
+      const active = href === '/' ? path === '/' : path.startsWith(href);
+      a.classList.toggle('!bg-primary-soft', active);
+      a.classList.toggle('!text-primary-strong', active);
+    });
+  }
+
+  // The navbar persists across view transitions, so listeners are bound once.
+  document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
+    const current = (localStorage.getItem('theme') ?? 'dark') as Mode;
+    localStorage.setItem('theme', order[(order.indexOf(current) + 1) % order.length]);
+    applyTheme();
+    syncThemeIcon();
+  });
+
+  const hue = document.querySelector<HTMLInputElement>('[data-hue]')!;
+  hue.value = localStorage.getItem('hue') ?? String(site.defaultHue);
+  hue.addEventListener('input', () => {
+    localStorage.setItem('hue', hue.value);
+    applyTheme();
+  });
+  document.querySelector('[data-hue-reset]')?.addEventListener('click', () => {
+    localStorage.removeItem('hue');
+    hue.value = String(site.defaultHue);
+    applyTheme();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-popover]').forEach((btn) => {
+    const panel = document.querySelector(`[data-panel="${btn.dataset.popover}"]`)!;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      panel.classList.toggle('hidden');
+    });
+    panel.addEventListener('click', (e) => e.stopPropagation());
+  });
+  const closePanels = () => document.querySelectorAll('[data-panel]').forEach((p) => p.classList.add('hidden'));
+  document.addEventListener('click', closePanels);
+  // After the swap, before the new page is shown: the bar already has the right link lit when it appears.
+  document.addEventListener('astro:after-swap', () => {
+    closePanels();
+    syncActiveLink();
+  });
+  syncThemeIcon();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+</script>

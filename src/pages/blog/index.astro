@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import WithSidebar from '../../components/WithSidebar.astro';
+import PostCard from '../../components/PostCard.astro';
+import { getPosts } from '../../lib/content';
+
+const posts = await getPosts();
+---
+
+<Base title="Blog" description="บทความ, writeup และโน้ตเกี่ยวกับ Pwnable และ Reverse Engineering">
+  <WithSidebar>
+    <div class="card rise p-6">
+      <h1 class="section-title !mb-1 text-2xl">Blog</h1>
+      <p class="text-muted">บทความ, CTF writeup และโน้ตต่าง ๆ ทั้งหมด {posts.length} เรื่อง</p>
+    </div>
+    {posts.map((post, i) => <PostCard post={post} index={i + 1} />)}
+  </WithSidebar>
+</Base>

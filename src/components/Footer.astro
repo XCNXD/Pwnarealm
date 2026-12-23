@@ -1,0 +1,19 @@
+---
+import { site } from '../site.config';
+---
+
+<footer class="mx-auto max-w-6xl px-4 pb-10">
+  <div class="card flex flex-col items-center gap-2 px-6 py-6 text-center text-sm text-muted sm:flex-row sm:justify-between sm:text-left">
+    <p>
+      {`© ${new Date().getFullYear()} ${site.author.name} · เนื้อหาใช้สัญญาอนุญาต `}<a
+        class="text-primary-strong hover:underline"
+        href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.th">CC BY-NC-SA 4.0</a
+      >
+    </p>
+    <p class="flex gap-4">
+      <a class="hover:text-primary-strong" href="/rss.xml">RSS</a>
+      <a class="hover:text-primary-strong" href="/contribute/">ร่วมเขียน</a>
+      <a class="hover:text-primary-strong" href={site.repo}>Source</a>
+    </p>
+  </div>
+</footer>

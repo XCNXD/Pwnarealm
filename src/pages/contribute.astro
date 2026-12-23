@@ -1,0 +1,37 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../site.config';
+
+const steps = [
+  { title: 'Fork repo', body: `กด Fork ที่ ${site.repo}` },
+  { title: 'เขียนบทความ', body: 'สร้างไฟล์ .md ใน src/content/posts/ (บทความ/writeup) หรือ src/content/pwnbook/ (บทเรียน) ดูตัวอย่าง frontmatter จากไฟล์ที่มีอยู่' },
+  { title: 'ใส่รูปและไฟล์', body: 'รูปไว้ที่ public/images/<ชื่อบทความ>/ ไฟล์โจทย์ไว้ที่ public/downloads/ แล้วอ้างอิงด้วย /images/... หรือ /downloads/...' },
+  { title: 'เปิด Pull Request', body: 'Cloudflare จะสร้าง preview ให้ดูก่อน merge เมื่อ review ผ่านแล้วบทความจะขึ้นเว็บอัตโนมัติ' },
+];
+---
+
+<Base title="ร่วมเขียน">
+  <article class="card rise mx-auto max-w-3xl p-6 sm:p-10">
+    <h1 class="section-title text-3xl">ร่วมเขียนกับ PwnArEalm</h1>
+    <p class="mb-6 text-muted">
+      อยากส่ง writeup, แก้คำผิด หรือเพิ่มบทเรียน? ทุกอย่างทำผ่าน GitHub Pull Request ไม่ต้องสมัครสมาชิกเว็บ
+    </p>
+    <ol class="space-y-3">
+      {
+        steps.map((s, i) => (
+          <li class="flex gap-4 rounded-xl border border-line p-4">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary font-bold text-white dark:text-black">{i + 1}</span>
+            <span>
+              <span class="block font-bold">{s.title}</span>
+              <span class="text-sm text-muted">{s.body}</span>
+            </span>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="mt-6 text-sm text-muted">
+      แก้ไขเล็กน้อย? ทุกหน้ามีลิงก์ “แก้ไขหน้านี้บน GitHub” ท้ายบทความ กดแล้วแก้บนเว็บ GitHub ได้เลย
+    </p>
+    <a href={`${site.repo}/blob/${site.branch}/CONTRIBUTING.md`} class="btn-primary mt-6">อ่านคู่มือฉบับเต็ม</a>
+  </article>
+</Base>

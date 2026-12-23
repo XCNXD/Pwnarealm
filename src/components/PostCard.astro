@@ -1,0 +1,44 @@
+---
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+import PostMeta from './PostMeta.astro';
+import { summaryOf, type Post } from '../lib/content';
+
+interface Props {
+  post: Post;
+  index?: number;
+}
+const { post, index = 0 } = Astro.props;
+const { title, draft } = post.data;
+const { description, image } = summaryOf(post);
+const href = `/blog/${post.id}/`;
+---
+
+<article
+  class="card rise group relative flex overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg"
+  style={`animation-delay:${Math.min(index, 8) * 60}ms`}
+>
+  <div class="flex min-w-0 flex-1 flex-col gap-3 p-6">
+    <a href={href} class="text-2xl font-bold transition group-hover:text-primary-strong">
+      <span class="mr-2 inline-block h-6 w-1 rounded-full bg-primary align-middle"></span>
+      {title}
+      {draft && <span class="chip ml-2 align-middle">draft</span>}
+    </a>
+    <PostMeta post={post} />
+    {description && <p class="line-clamp-2 text-muted">{description}</p>}
+  </div>
+  {
+    image ? (
+      <a href={href} class="relative hidden w-[28%] shrink-0 overflow-hidden sm:block">
+        <img src={image} alt="" loading="lazy" class="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105" />
+      </a>
+    ) : (
+      <a
+        href={href}
+        aria-label={title}
+        class="hidden w-14 shrink-0 items-center justify-center bg-primary-soft text-primary-strong transition group-hover:bg-primary group-hover:text-white sm:flex"
+      >
+        <ChevronRight size={28} />
+      </a>
+    )
+  }
+</article>

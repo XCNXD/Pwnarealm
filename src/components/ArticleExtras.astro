@@ -1,0 +1,51 @@
+---
+import Download from '@lucide/astro/icons/download';
+import PencilLine from '@lucide/astro/icons/pencil-line';
+import { site } from '../site.config';
+
+interface Props {
+  downloads: { name: string; url: string }[];
+  credit?: { title: string; url: string; author?: string };
+  /** Path of the source file relative to the repo root, for "edit on GitHub". */
+  sourcePath: string;
+}
+const { downloads, credit, sourcePath } = Astro.props;
+const link = 'underline underline-offset-4 hover:text-ink';
+---
+
+<footer class="not-prose mt-10 border-t border-line pt-6 text-sm leading-6 text-muted">
+  {
+    downloads.length > 0 && (
+      <div class="mb-4">
+        <p class="mb-2 font-semibold text-ink">ไฟล์ประกอบบทเรียน</p>
+        <ul class="flex flex-wrap gap-2">
+          {downloads.map((d) => (
+            <li>
+              <a
+                href={d.url}
+                download
+                class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-card px-3 font-medium text-ink transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Download size={16} class="text-primary" /> {d.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+  {
+    credit && (
+      <p>
+        เนื้อหานี้อ้างอิงและแปลจาก <a class={link} href={credit.url}>{credit.title}</a>
+        {credit.author && <> โดย {credit.author}</>} ได้รับอนุญาตจากผู้เขียนแล้ว
+      </p>
+    )
+  }
+  <p>
+    ผู้เขียน {site.author.name} · สัญญาอนุญาต <a class={link} href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.th">CC BY-NC-SA 4.0</a>
+  </p>
+  <a href={`${site.repo}/edit/${site.branch}/${sourcePath}`} class:list={['mt-2 inline-flex items-center gap-1.5', link]}>
+    <PencilLine size={14} /> เจอจุดผิด? แก้ไขหน้านี้บน GitHub
+  </a>
+</footer>

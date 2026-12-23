@@ -1,0 +1,87 @@
+---
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+import Base from '../../layouts/Base.astro';
+import { getPwnbook, summaryOf } from '../../lib/content';
+
+const sections = await getPwnbook();
+const total = sections.reduce((n, s) => n + s.lessons.length, 0);
+const first = sections[0]?.lessons[0];
+---
+
+<Base title="Pwnbook" description="แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน มีโจทย์ให้ลองทำ">
+  <div class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
+    <h1 class="text-[2rem] leading-[1.25] font-bold sm:text-[2.5rem] sm:leading-[1.2]">Pwnbook</h1>
+    <p class="mt-2 text-muted">แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน อ่านฟรี ลองทำได้ทุกบท</p>
+    <p class="mt-2 text-sm text-muted">{sections.length} หมวด · {total} บทเรียน</p>
+    {
+      first ? (
+        <a href={`/pwnbook/${first.id}/`} class="btn-primary mt-4 min-h-11">
+          เริ่มอ่านบทแรก
+        </a>
+      ) : (
+        <p class="mt-4">ยังไม่มีบทเรียน</p>
+      )
+    }
+
+    <div class="mt-8 space-y-5">
+      {
+        sections.map((section, si) => (
+          <section id={`section-${section.id}`} class="card scroll-mt-24 overflow-hidden">
+            <header class="px-4 pt-5 pb-4 sm:px-6">
+              <p class="text-[13px] leading-5 text-muted">หมวด {si + 1}</p>
+              <div class="flex items-baseline justify-between gap-4">
+                <h2 class="text-xl leading-8 font-semibold">{section.data.title}</h2>
+                <span class="shrink-0 text-sm text-muted">{section.lessons.length} บท</span>
+              </div>
+              {section.data.description && <p class="mt-1 text-[15px] leading-6 text-muted">{section.data.description}</p>}
+            </header>
+            <ol>
+              {section.lessons.map((l, i) => {
+                const { description, image } = summaryOf(l);
+                return (
+                <li>
+                  <a
+                    href={`/pwnbook/${l.id}/`}
+                    class="group relative grid min-h-16 grid-cols-[2.5ch_minmax(0,1fr)_1rem] items-center gap-3 overflow-hidden border-t border-line px-4 py-3 transition hover:bg-primary-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-6"
+                  >
+                    {
+                      // The lesson's image sits flush right and fades out to the left, with a blurred copy as its glow.
+                      image && (
+                        <span
+                          class="pointer-events-none absolute inset-y-0 right-0 hidden w-1/2 [mask-image:linear-gradient(to_left,black_25%,transparent)] sm:block"
+                          aria-hidden="true"
+                        >
+                          <img src={image} alt="" loading="lazy" class="absolute inset-0 size-full scale-150 object-cover opacity-50 blur-2xl" />
+                          <img
+                            src={image}
+                            alt=""
+                            loading="lazy"
+                            class="absolute inset-y-0 right-0 h-full w-60 object-cover opacity-80 transition duration-300 [mask-image:linear-gradient(to_left,black_45%,transparent)] group-hover:opacity-100"
+                          />
+                        </span>
+                      )
+                    }
+                    <span class="font-mono text-sm text-muted tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                    <span class:list={['relative min-w-0', image && 'sm:pr-40']}>
+                      <span class="block leading-6 font-semibold">
+                        {l.data.title}
+                        {l.data.draft && <span class="chip ml-1">draft</span>}
+                      </span>
+                      {description && <span class="line-clamp-2 text-sm leading-[22px] text-muted">{description}</span>}
+                    </span>
+                    <ChevronRight
+                      size={16}
+                      class:list={['relative text-muted', image && 'sm:text-white sm:drop-shadow-[0_0_3px_rgb(0_0_0/0.9)]']}
+                      aria-hidden="true"
+                    />
+                  </a>
+                </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))
+      }
+    </div>
+  </div>
+</Base>

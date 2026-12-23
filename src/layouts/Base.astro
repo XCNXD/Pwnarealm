@@ -1,0 +1,104 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '../styles/global.css';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import { site } from '../site.config';
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  /** Tall hero banner (home page). */
+  banner?: boolean;
+  /** Lesson reading page: no banner, no padded main wrapper, quieter palette. */
+  reader?: boolean;
+}
+
+const { title, description = site.description, image = '/logo.webp', banner = false, reader = false } = Astro.props;
+const fullTitle = title ? `${title} | ${site.title}` : `${site.title} | ${site.tagline}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang={site.lang} class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="alternate" type="application/rss+xml" title={site.title} href="/rss.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL(image, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="generator" content={Astro.generator} />
+    <script is:inline define:vars={{ defaultHue: site.defaultHue }}>
+      // Runs before paint and after every client-side navigation, so the theme never flashes.
+      window.applyTheme = () => {
+        const mode = localStorage.getItem('theme') ?? 'dark';
+        const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.style.setProperty('--hue', localStorage.getItem('hue') ?? String(defaultHue));
+      };
+      window.applyTheme();
+      document.addEventListener('astro:after-swap', window.applyTheme);
+    </script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen" data-reader={reader || undefined}>
+    <a
+      href="#main"
+      class="sr-only z-50 rounded-lg bg-primary px-4 py-2 font-bold text-black focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >ข้ามไปที่เนื้อหา</a
+    >
+    <div
+      class:list={[
+        'pointer-events-none absolute inset-x-0 top-0 -z-0 overflow-hidden',
+        banner ? 'h-[28rem]' : 'h-56',
+        reader && 'hidden',
+      ]}
+      aria-hidden="true"
+    >
+      <div class="absolute inset-0 bg-[linear-gradient(135deg,var(--banner-from),var(--banner-to))]"></div>
+      <div
+        class="absolute inset-0 opacity-25 [background-image:linear-gradient(var(--primary)_1px,transparent_1px),linear-gradient(90deg,var(--primary)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_70%_20%,black,transparent_70%)]"
+      >
+      </div>
+      {
+        banner && (
+          <img
+            src="/logo.webp"
+            alt=""
+            class="absolute top-16 right-[8%] hidden size-72 rounded-full opacity-25 mix-blend-screen blur-[1px] md:block"
+          />
+        )
+      }
+      <div class="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-page"></div>
+    </div>
+
+    <div class="relative z-10">
+      <Navbar />
+      {
+        banner && (
+          <header class="mx-auto max-w-6xl px-4 pt-14 pb-20 text-white">
+            {site.heroPrompt && <p class="rise font-mono text-sm tracking-widest text-primary">{site.heroPrompt}</p>}
+            <h1 class="rise mt-2 text-4xl font-extrabold sm:text-6xl" style="animation-delay:60ms">
+              {site.title}
+            </h1>
+            <p class="rise mt-4 max-w-xl text-lg text-white/80" style="animation-delay:120ms">
+              {site.tagline}
+            </p>
+          </header>
+        )
+      }
+      <main id="main" tabindex="-1" class:list={[!reader && 'mx-auto max-w-6xl px-4 pb-16', !banner && !reader && 'pt-8']}>
+        <slot />
+      </main>
+      <Footer />
+    </div>
+  </body>
+</html>

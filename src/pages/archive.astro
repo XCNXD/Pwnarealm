@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import WithSidebar from '../components/WithSidebar.astro';
+import Timeline from '../components/Timeline.astro';
+import { getPosts } from '../lib/content';
+
+const posts = await getPosts();
+---
+
+<Base title="Archive">
+  <WithSidebar>
+    <Timeline posts={posts} title="Archive" />
+  </WithSidebar>
+</Base>

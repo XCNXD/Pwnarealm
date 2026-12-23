@@ -1,0 +1,84 @@
+---
+import type { OutlineItem } from '../lib/outline';
+
+interface Props {
+  items: OutlineItem[];
+}
+const { items } = Astro.props;
+const INDENT = ['ps-3', 'ps-6 text-[13px]', 'ps-9 text-[13px]'];
+---
+
+<ul class="border-s border-line" data-toc>
+  {
+    items.map((h) => (
+      <li>
+        <a
+          href={`#${h.slug}`}
+          data-toc-link={h.slug}
+          class:list={[
+            'relative -ms-px block border-s-2 border-transparent py-1.5 text-sm leading-[1.55] text-muted hover:text-ink aria-[current=location]:border-primary aria-[current=location]:font-semibold aria-[current=location]:text-ink',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+            INDENT[h.level],
+          ]}
+        >
+          {h.label}
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<script>
+  // One scroll handler per page, shared by the rail and the compact outline.
+  let cleanup: (() => void) | undefined;
+
+  function setup() {
+    cleanup?.();
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]')];
+    if (links.length === 0) return;
+    const ids = [...new Set(links.map((a) => a.dataset.tocLink!))];
+    const targets = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      // Active = last heading at or above 96px from the top; the last one once the page bottom is reached.
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+      let active: string | undefined = atEnd ? targets.at(-1)?.id : undefined;
+      if (!atEnd) for (const t of targets) if (t.getBoundingClientRect().top <= 96) active = t.id;
+      for (const a of links) {
+        if (a.dataset.tocLink === active) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element).closest<HTMLAnchorElement>('[data-toc-link]');
+      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      a.closest('details')?.removeAttribute('open');
+      const target = document.getElementById(a.dataset.tocLink!);
+      if (!target) return;
+      requestAnimationFrame(() => {
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      });
+    };
+
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', schedule);
+    document.addEventListener('click', onClick);
+    update();
+    cleanup = () => {
+      removeEventListener('scroll', schedule);
+      removeEventListener('resize', schedule);
+      document.removeEventListener('click', onClick);
+      cancelAnimationFrame(frame);
+      cleanup = undefined;
+    };
+  }
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => cleanup?.());
+</script>

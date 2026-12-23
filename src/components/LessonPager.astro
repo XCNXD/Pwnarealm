@@ -1,0 +1,54 @@
+---
+import ArrowLeft from '@lucide/astro/icons/arrow-left';
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import type { Lesson } from '../lib/content';
+
+type Step = { lesson: Lesson; sectionTitle: string; crossesSection: boolean } | undefined;
+interface Props {
+  prev: Step;
+  next: Step;
+}
+const { prev, next } = Astro.props;
+const card =
+  'flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-4 transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+---
+
+<nav aria-label="เปลี่ยนบทเรียน" class="mt-8 grid gap-3 sm:grid-cols-2">
+  {
+    prev && (
+      <a href={`/pwnbook/${prev.lesson.id}/`} class={card}>
+        <ArrowLeft size={18} class="shrink-0 text-primary" />
+        <span class="min-w-0">
+          <span class="block text-[13px] leading-5 text-muted">
+            บทก่อนหน้า{prev.crossesSection && ` · ${prev.sectionTitle}`}
+          </span>
+          <span class="block leading-6 font-semibold">{prev.lesson.data.title}</span>
+        </span>
+      </a>
+    )
+  }
+  {
+    next ? (
+      <a href={`/pwnbook/${next.lesson.id}/`} class:list={[card, 'justify-end text-right', !prev && 'sm:col-start-2']}>
+        <span class="min-w-0">
+          <span class="block text-[13px] leading-5 text-muted">
+            บทถัดไป{next.crossesSection && ` · ${next.sectionTitle}`}
+          </span>
+          <span class="block leading-6 font-semibold">{next.lesson.data.title}</span>
+        </span>
+        <ArrowRight size={18} class="shrink-0 text-primary" />
+      </a>
+    ) : (
+      <a href="/pwnbook/" class:list={[card, 'justify-end text-right', !prev && 'sm:col-start-2']}>
+        <span class="min-w-0">
+          <span class="block text-[13px] leading-5 text-muted">จบบทสุดท้ายแล้ว</span>
+          <span class="block leading-6 font-semibold">กลับไปที่ Pwnbook</span>
+        </span>
+        <ArrowRight size={18} class="shrink-0 text-primary" />
+      </a>
+    )
+  }
+</nav>
+<p class="mt-6 text-center text-sm">
+  <a href="#lesson-top" class="text-muted underline underline-offset-4 hover:text-ink">กลับขึ้นด้านบน</a>
+</p>

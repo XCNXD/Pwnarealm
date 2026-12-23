@@ -1,0 +1,321 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/noto-sans-thai';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Everything accent-coloured derives from --hue, which the hue slider changes at runtime. */
+:root {
+  --hue: 85;
+  --primary: oklch(0.68 0.14 var(--hue));
+  --primary-strong: oklch(0.55 0.15 var(--hue));
+  --primary-soft: oklch(0.95 0.035 var(--hue));
+  --page-bg: oklch(0.965 0.01 var(--hue));
+  --card-bg: #fff;
+  --card-border: oklch(0.92 0.012 var(--hue));
+  --text: oklch(0.25 0.01 var(--hue));
+  --text-muted: oklch(0.5 0.015 var(--hue));
+  --banner-from: oklch(0.32 0.06 var(--hue));
+  --banner-to: oklch(0.16 0.03 var(--hue));
+  color-scheme: light;
+}
+
+.dark {
+  --primary: oklch(0.76 0.13 var(--hue));
+  --primary-strong: oklch(0.82 0.12 var(--hue));
+  --primary-soft: oklch(0.3 0.05 var(--hue));
+  --page-bg: oklch(0.16 0.012 var(--hue));
+  --card-bg: oklch(0.215 0.014 var(--hue));
+  --card-border: oklch(0.29 0.016 var(--hue));
+  --text: oklch(0.92 0.01 var(--hue));
+  --text-muted: oklch(0.68 0.015 var(--hue));
+  --banner-from: oklch(0.28 0.06 var(--hue));
+  --banner-to: oklch(0.12 0.02 var(--hue));
+  color-scheme: dark;
+}
+
+/* `inline` so utilities read the live tokens, which the lesson page re-scopes on <body data-reader>. */
+@theme inline {
+  --font-sans: 'Inter Variable', 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-page: var(--page-bg);
+  --color-card: var(--card-bg);
+  --color-line: var(--card-border);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+  }
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+    line-height: 1.75;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)];
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-strong transition hover:bg-primary hover:text-white;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-95 disabled:pointer-events-none disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-primary text-white hover:brightness-110 dark:text-black;
+}
+@utility btn-ghost {
+  @apply btn text-ink hover:bg-primary-soft hover:text-primary-strong;
+}
+@utility icon-btn {
+  @apply inline-flex size-10 items-center justify-center rounded-xl text-ink transition hover:bg-primary-soft hover:text-primary-strong active:scale-90;
+}
+@utility section-title {
+  @apply relative mb-4 pl-4 text-lg font-bold before:absolute before:top-1.5 before:left-0 before:h-5 before:w-1 before:rounded-full before:bg-primary;
+}
+
+/* Article typography */
+.prose-pwn {
+  @apply prose max-w-none dark:prose-invert prose-headings:scroll-mt-24 prose-headings:font-bold prose-a:text-primary-strong prose-a:no-underline hover:prose-a:underline prose-img:rounded-xl prose-img:mx-auto prose-img:shadow-md;
+  --tw-prose-body: var(--text);
+  --tw-prose-headings: var(--text);
+  --tw-prose-bold: var(--text);
+  --tw-prose-quotes: var(--text-muted);
+  --tw-prose-quote-borders: var(--primary);
+  --tw-prose-bullets: var(--primary);
+  --tw-prose-counters: var(--primary);
+  --tw-prose-hr: var(--card-border);
+  --tw-prose-th-borders: var(--card-border);
+  --tw-prose-td-borders: var(--card-border);
+  --tw-prose-captions: var(--text-muted);
+  --tw-prose-invert-body: var(--text);
+  --tw-prose-invert-headings: var(--text);
+  --tw-prose-invert-bold: var(--text);
+  --tw-prose-invert-quotes: var(--text-muted);
+  --tw-prose-invert-quote-borders: var(--primary);
+  --tw-prose-invert-bullets: var(--primary);
+  --tw-prose-invert-counters: var(--primary);
+  --tw-prose-invert-hr: var(--card-border);
+  --tw-prose-invert-captions: var(--text-muted);
+  line-height: 1.85;
+}
+/* The page title is the real h1, so a `#` in an article is a section: one step above `##`, not a second title. */
+.prose-pwn h1 {
+  @apply border-b-2 border-line pb-2;
+  font-size: 1.75em;
+  line-height: 1.3;
+  margin-block: 1.9em 0.85em;
+}
+.prose-pwn > h1:first-child,
+.prose-pwn hr + h1,
+.prose-pwn h1 + :is(h2, h3) {
+  margin-top: 0;
+}
+.prose-pwn h2 {
+  @apply border-b border-line pb-2;
+}
+/* Image captions; Expressive Code's own <figure class="frame"> title bar is left alone. */
+.prose-pwn figure:not(.frame) > figcaption {
+  @apply text-center;
+}
+.prose-pwn :not(pre) > code {
+  @apply rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-primary-strong;
+}
+.prose-pwn :not(pre) > code::before,
+.prose-pwn :not(pre) > code::after {
+  content: none;
+}
+.prose-pwn blockquote {
+  @apply rounded-r-xl bg-primary-soft/50 py-1 not-italic;
+}
+.prose-pwn blockquote p:first-of-type::before,
+.prose-pwn blockquote p:last-of-type::after {
+  content: none;
+}
+.prose-pwn table {
+  @apply block overflow-x-auto;
+}
+.prose-pwn .expressive-code {
+  margin-block: 1.5rem;
+}
+/* <details> written in an article keeps its marker; the reset below is for the site's own chevron toggles. */
+.prose-pwn details:not(.ec-section) {
+  margin-block: 1.25rem;
+}
+.prose-pwn details:not(.ec-section) > summary {
+  list-style: revert;
+  cursor: pointer;
+  font-weight: 600;
+}
+.prose-pwn details:not(.ec-section) > summary::-webkit-details-marker {
+  display: revert;
+}
+.prose-pwn .task-list-item {
+  list-style: none;
+}
+.prose-pwn .footnotes {
+  @apply mt-10 border-t border-line pt-4 text-sm;
+}
+
+/* ---------------------------------------------------------------------------
+ * Pwnbook reader: a quiet book page instead of floating cards.
+ * ------------------------------------------------------------------------ */
+
+.dark [data-reader] {
+  --page-bg: oklch(0.205 0.007 var(--hue));
+  --card-bg: oklch(0.245 0.009 var(--hue));
+  --card-border: oklch(0.36 0.012 var(--hue));
+  --text: oklch(0.92 0.006 var(--hue));
+  --text-muted: oklch(0.75 0.011 var(--hue));
+  --primary: oklch(0.78 0.12 var(--hue));
+  --primary-strong: oklch(0.84 0.105 var(--hue));
+  --primary-soft: oklch(0.3 0.035 var(--hue));
+}
+[data-reader] {
+  background: var(--page-bg);
+  color: var(--text);
+}
+
+.book-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 46rem);
+  justify-content: center;
+  align-items: start;
+  padding: 1.5rem 1.25rem 4rem;
+}
+.book-shell > * {
+  min-width: 0;
+}
+.book-lessons,
+.book-toc {
+  display: none;
+}
+.book-compact-toc {
+  display: block;
+}
+@media (min-width: 40rem) {
+  .book-shell {
+    padding: 2rem 2rem 4rem;
+  }
+}
+@media (min-width: 64rem) {
+  .book-shell {
+    grid-template-columns: 13.5rem minmax(0, 46rem);
+    gap: 2rem;
+  }
+  .book-lessons {
+    display: block;
+  }
+  .book-compact-lessons {
+    display: none;
+  }
+}
+@media (min-width: 80rem) {
+  .book-shell.has-toc {
+    grid-template-columns: 13.5rem minmax(0, 46rem) 11.5rem;
+    gap: 2.5rem;
+  }
+  .book-toc {
+    display: block;
+  }
+  .book-compact-toc {
+    display: none;
+  }
+}
+/* The compact outline strip disappears once every outline it holds has a rail. */
+@media (min-width: 64rem) {
+  .book-shell:not(.has-toc) .book-compact {
+    display: none;
+  }
+}
+@media (min-width: 80rem) {
+  .book-shell.has-toc .book-compact {
+    display: none;
+  }
+}
+.book-rail {
+  position: sticky;
+  top: 6rem;
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  padding: 2px 4px;
+}
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+
+/* Phones: drop the line-number gutter so code gets the width (copy is unaffected). */
+@media (max-width: 39.99rem) {
+  .prose-pwn .expressive-code .gutter {
+    display: none;
+  }
+}
+
+/* gdb prints `=>` and `->`; show them as typed, not as ligature arrows. */
+.expressive-code :where(pre, code) {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+/* Callouts: > [!NOTE] */
+.callout {
+  --c: var(--primary);
+  @apply my-6 rounded-xl border-l-4 px-5 py-3;
+  border-color: var(--c);
+  background: color-mix(in oklch, var(--c) 10%, transparent);
+}
+.callout-note { --c: oklch(0.65 0.15 250); }
+.callout-tip { --c: oklch(0.68 0.15 150); }
+.callout-important { --c: oklch(0.62 0.18 300); }
+.callout-warning { --c: oklch(0.75 0.15 75); }
+.callout-caution { --c: oklch(0.63 0.2 25); }
+.callout-title {
+  @apply !my-1 font-bold;
+  color: var(--c);
+}
+.callout-body > :first-child { margin-top: 0.25rem; }
+.callout-body > :last-child { margin-bottom: 0.25rem; }
+
+/* Entry animation, Fuwari style */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(1.25rem); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+/* Pagefind UI on the search page */
+.pagefind-ui {
+  --pagefind-ui-primary: var(--primary-strong);
+  --pagefind-ui-text: var(--text);
+  --pagefind-ui-background: var(--card-bg);
+  --pagefind-ui-border: var(--card-border);
+  --pagefind-ui-tag: var(--primary-soft);
+  --pagefind-ui-font: inherit;
+  --pagefind-ui-border-radius: 0.75rem;
+}

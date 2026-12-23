@@ -1,0 +1,26 @@
+# Pwnbook sections. `id` = folder under src/content/pwnbook/.
+# Edit from /admin/ → Sections (drag to reorder).
+- id: getting-started
+  title: เริ่มต้น
+  description: Pwnable คืออะไร และต้องเตรียมอะไรบ้าง
+  order: 10
+- id: basics
+  title: พื้นฐาน
+  description: Linux, C, Assembly และเครื่องมือที่ต้องใช้ก่อนเริ่ม pwn
+  order: 20
+- id: userland/stack-based
+  title: "Linux User space: Stack-based"
+  description: Buffer overflow, ret2win, ret2shellcode, ROP และ mitigation อย่าง PIE/Canary
+  order: 30
+- id: userland/format-string
+  title: "Linux User space: Format String"
+  description: ช่องโหว่ format string อ่าน/เขียน memory ได้ตามใจ
+  order: 40
+- id: userland/heap-based
+  title: "Linux User space: Heap-based"
+  description: glibc malloc, use-after-free, tcache poisoning
+  order: 50
+- id: kernel/fundamental
+  title: "Linux Kernel space: Fundamental"
+  description: พื้นฐานสำหรับ Kernel
+  order: 60

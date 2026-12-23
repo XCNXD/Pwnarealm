@@ -1,0 +1,56 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import PostMeta from '../../components/PostMeta.astro';
+import Toc from '../../components/Toc.astro';
+import PrevNext from '../../components/PrevNext.astro';
+import ArticleExtras from '../../components/ArticleExtras.astro';
+import { getPosts, summaryOf, type Post } from '../../lib/content';
+import { outline } from '../../lib/outline';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post, i) => ({
+    params: { slug: post.id },
+    props: { post, newer: posts[i - 1], older: posts[i + 1] },
+  }));
+}
+
+const { post, newer, older } = Astro.props as { post: Post; newer?: Post; older?: Post };
+const { Content, headings } = await render(post);
+const link = (p?: Post) => p && { href: `/blog/${p.id}/`, title: p.data.title };
+// The banner on top is only ever a cover the author chose: the first image of the body is already in the body.
+const summary = summaryOf(post);
+const toc = outline(headings);
+const hasToc = toc.length >= 2;
+---
+
+<Base title={post.data.title} description={summary.description} image={summary.image}>
+  <div class:list={['grid gap-4', hasToc ? 'xl:grid-cols-[1fr_15rem]' : 'mx-auto max-w-4xl']}>
+    <div class="min-w-0">
+      <article class="card rise overflow-hidden">
+        {post.data.cover && <img src={post.data.cover} alt="" class="max-h-96 w-full object-cover" />}
+        <div class="p-6 sm:p-10">
+          <h1 class="mb-4 text-3xl leading-tight font-extrabold sm:text-4xl">{post.data.title}</h1>
+          <PostMeta post={post} />
+          <div class="my-6 border-t border-dashed border-line"></div>
+          <div class="prose-pwn" data-pagefind-body>
+            <Content />
+          </div>
+          <ArticleExtras downloads={post.data.downloads} credit={post.data.credit} sourcePath={post.filePath!} />
+        </div>
+      </article>
+      <PrevNext prev={link(older)} next={link(newer)} />
+    </div>
+    {
+      hasToc && (
+        <aside class="hidden xl:block" aria-label="หัวข้อในหน้านี้">
+          <div class="card rise sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto p-4">
+            <p class="mb-2 text-sm font-semibold">หัวข้อในหน้านี้</p>
+            <Toc items={toc} />
+          </div>
+        </aside>
+      )
+    }
+  </div>
+</Base>

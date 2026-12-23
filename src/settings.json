@@ -1,0 +1,48 @@
+{
+  "title": "Pwnarealm",
+  "tagline": "Acknowledge your memory and Own the flow.",
+  "description": "เว็บรวบรวมเนื้อหา pwnable ภาษาไทย ตั้งแต่ buffer overflow ง่าย ๆ จนจบ kernel exploitation ",
+  "heroPrompt": "$ ./pwnarealm --learn",
+  "defaultHue": 85,
+  "repo": "https://github.com/XCNXD/Pwnarealm",
+  "branch": "main",
+  "author": {
+    "name": "Natsuiro_XCN",
+    "bio": "pwner!",
+    "avatar": "/logo.webp",
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/XCNXD",
+        "icon": "github"
+      },
+      {
+        "label": "Medium",
+        "href": "https://medium.com/@netorika",
+        "icon": "medium"
+      }
+    ]
+  },
+  "nav": [
+    {
+      "label": "หน้าแรก",
+      "href": "/"
+    },
+    {
+      "label": "Pwnbook",
+      "href": "/pwnbook/"
+    },
+    {
+      "label": "Blog",
+      "href": "/blog/"
+    },
+    {
+      "label": "Archive",
+      "href": "/archive/"
+    },
+    {
+      "label": "About",
+      "href": "/about/"
+    }
+  ]
+}

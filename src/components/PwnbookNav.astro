@@ -1,0 +1,57 @@
+---
+import BookOpen from '@lucide/astro/icons/book-open';
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+import type { Section } from '../lib/content';
+
+interface Props {
+  sections: Section[];
+  current?: string;
+  /** Show the "Pwnbook" index link above the list (desktop rail). */
+  heading?: boolean;
+}
+const { sections, current, heading = false } = Astro.props;
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+---
+
+{
+  heading && (
+    <a href="/pwnbook/" class:list={['mb-4 flex items-center gap-2 text-base leading-6 font-[650] hover:text-primary-strong', focusRing]}>
+      <BookOpen size={16} class="text-primary" /> Pwnbook
+    </a>
+  )
+}
+<div class="space-y-3">
+  {
+    sections.map((section) => (
+      <details open={section.lessons.some((l) => l.id === current)}>
+        <summary class:list={['flex min-h-11 cursor-pointer items-center gap-2 text-sm leading-5 font-semibold text-ink', focusRing]}>
+          <ChevronRight size={14} class="chevron shrink-0 text-muted transition-transform" />
+          <span class="min-w-0 flex-1">{section.data.title}</span>
+          <span class="shrink-0 text-xs font-normal text-muted">{section.lessons.length} บท</span>
+        </summary>
+        <ol class="mt-1 space-y-0.5">
+          {section.lessons.map((l, i) => (
+            <li>
+              <a
+                href={`/pwnbook/${l.id}/`}
+                aria-current={l.id === current ? 'page' : undefined}
+                class:list={[
+                  'relative grid min-h-11 grid-cols-[2ch_minmax(0,1fr)] items-baseline gap-2 rounded-md px-3 py-2 text-sm leading-[1.55] text-muted hover:bg-card hover:text-ink',
+                  focusRing,
+                  l.id === current &&
+                    'bg-primary-soft font-semibold !text-primary-strong before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary',
+                ]}
+              >
+                <span class="font-mono text-xs tabular-nums">{String(i + 1).padStart(2, '0')}</span>
+                <span>
+                  {l.data.title}
+                  {l.data.draft && <span class="chip ml-1 !px-1.5 !text-[10px]">draft</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </details>
+    ))
+  }
+</div>

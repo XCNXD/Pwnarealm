@@ -1,0 +1,32 @@
+---
+import { site } from '../site.config';
+import { resolveSocial } from '../lib/socials';
+
+const links = site.author.links.map(resolveSocial);
+---
+
+<div class="card rise overflow-hidden p-3">
+  <a href="/about/" class="group relative block overflow-hidden rounded-xl">
+    <img
+      src={site.author.avatar}
+      alt={site.author.name}
+      class="aspect-square w-full object-cover transition duration-500 group-hover:scale-105"
+    />
+  </a>
+  <div class="px-2 pt-4 pb-2 text-center">
+    <p class="text-xl font-bold">{site.author.name}</p>
+    <div class="mx-auto my-2 h-1 w-6 rounded-full bg-primary"></div>
+    <p class="text-sm text-muted">{site.author.bio}</p>
+    <div class="mt-3 flex flex-wrap justify-center gap-2">
+      {
+        links.map((l) => (
+          <a href={l.href} class="icon-btn bg-primary-soft" aria-label={l.label} title={l.label}>
+            <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+              <path d={l.path} />
+            </svg>
+          </a>
+        ))
+      }
+    </div>
+  </div>
+</div>

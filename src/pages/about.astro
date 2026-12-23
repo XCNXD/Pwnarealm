@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+import WithSidebar from '../components/WithSidebar.astro';
+import { site } from '../site.config';
+import { resolveSocial } from '../lib/socials';
+---
+
+<Base title="About">
+  <WithSidebar>
+    <article class="card rise p-6 sm:p-10">
+      <h1 class="section-title text-3xl">About</h1>
+      <div class="prose-pwn">
+        <p>
+          สวัสดีครับ ผม <strong>Nate</strong> หรือ <strong>{site.author.name}</strong> สาย Pwnable และ Reverse Engineering จากประเทศไทย
+        </p>
+        <p>
+          <strong>PwnArEalm</strong> คือที่รวมแบบเรียนและบทความ Pwnable ภาษาไทย ตั้งใจให้คนไทยเริ่มเรียนสายนี้ได้ง่ายขึ้น ตั้งแต่ stack buffer overflow ไปจนถึง Linux kernel exploitation
+        </p>
+        <h2>ขอบคุณ</h2>
+        <ul>
+          <li>
+            <a href="https://pawnyable.cafe/">PAWNYABLE!</a> โดย ptr-yudai: บทเรียน kernel exploitation บางส่วนบนเว็บนี้แปลและเรียบเรียงจาก PAWNYABLE โดยได้รับอนุญาตจากผู้เขียนแล้ว
+          </li>
+        </ul>
+        <h2>ติดต่อ</h2>
+        <ul>
+          {site.author.links.map(resolveSocial).map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+        </ul>
+      </div>
+    </article>
+  </WithSidebar>
+</Base>

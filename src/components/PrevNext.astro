@@ -1,0 +1,34 @@
+---
+import ChevronLeft from '@lucide/astro/icons/chevron-left';
+import ChevronRight from '@lucide/astro/icons/chevron-right';
+
+type Link = { href: string; title: string } | undefined;
+const { prev, next } = Astro.props as { prev: Link; next: Link };
+---
+
+<div class="mt-4 grid gap-4 sm:grid-cols-2">
+  {
+    prev ? (
+      <a href={prev.href} class="card group flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lg">
+        <ChevronLeft class="shrink-0 text-primary transition group-hover:-translate-x-1" />
+        <span class="min-w-0">
+          <span class="block text-xs text-muted">ก่อนหน้า</span>
+          <span class="block truncate font-bold group-hover:text-primary-strong">{prev.title}</span>
+        </span>
+      </a>
+    ) : (
+      <span />
+    )
+  }
+  {
+    next && (
+      <a href={next.href} class="card group flex items-center justify-end gap-3 p-4 text-right transition hover:-translate-y-0.5 hover:shadow-lg">
+        <span class="min-w-0">
+          <span class="block text-xs text-muted">ถัดไป</span>
+          <span class="block truncate font-bold group-hover:text-primary-strong">{next.title}</span>
+        </span>
+        <ChevronRight class="shrink-0 text-primary transition group-hover:translate-x-1" />
+      </a>
+    )
+  }
+</div>
