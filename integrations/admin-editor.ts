@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { createChecker, siteProblems } from './admin/check.ts';
+import { readGlossary, writeGlossary } from './admin/glossary.ts';
 import {
   CONTENT,
   SECTION,
@@ -338,6 +339,12 @@ async function handle(root: string, render: RenderMarkdown, req: IncomingMessage
         await withLock([file], () => writeAtomic(root, file, header + stringifyYaml(out, { lineWidth: 0 })));
         return send(res, 200, { sections: out });
       }
+
+      case 'GET /glossary':
+        return send(res, 200, await readGlossary(root));
+
+      case 'PUT /glossary':
+        return send(res, 200, await writeGlossary(root, await readJson<{ terms?: unknown; rev?: unknown }>(req)));
 
       case 'GET /settings':
         return send(res, 200, JSON.parse(await fs.readFile(path.join(root, 'src/settings.json'), 'utf8')));

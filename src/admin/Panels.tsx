@@ -135,6 +135,23 @@ export function SettingsPanel(props: { active: boolean; notify: Notify; onSaved:
         </div>
 
         <div className={box}>
+          <p className="font-bold">คำอธิบายของแต่ละหน้า</p>
+          <p className="text-xs text-muted">บรรทัดใต้ชื่อหน้า และที่ Google กับตอนแชร์ลิงก์โชว์ของหน้านั้น</p>
+          {(
+            [
+              ['home', 'หน้าแรก (ในกล่อง Pwnbook)'],
+              ['pwnbook', 'หน้า Pwnbook'],
+              ['blog', 'หน้า Blog'],
+              ['glossary', 'หน้าอภิธานศัพท์'],
+            ] as const
+          ).map(([page, label]) => (
+            <Field key={page} label={label}>
+              <textarea className={inputCls} rows={2} value={s.pages[page]} onChange={(e) => set({ pages: { ...s.pages, [page]: e.target.value } })} />
+            </Field>
+          ))}
+        </div>
+
+        <div className={box}>
           <p className="font-bold">โปรไฟล์</p>
           <div className="flex items-center gap-4">
             <img src={s.author.avatar} alt="" className="size-20 rounded-xl border border-line object-cover" />

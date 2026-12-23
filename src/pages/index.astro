@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro';
 import WithSidebar from '../components/WithSidebar.astro';
 import PostCard from '../components/PostCard.astro';
 import { getPwnbook, getPosts } from '../lib/content';
+import { site } from '../site.config';
 
 const [pwnbook, posts] = await Promise.all([getPwnbook(), getPosts()]);
 const latest = posts.slice(0, 8);
@@ -19,7 +20,7 @@ const lessons = pwnbook.flatMap((section) =>
     <section class="card rise relative overflow-hidden p-6">
       <div class="absolute -top-10 -right-10 size-40 rounded-full bg-primary opacity-15 blur-2xl print:hidden"></div>
       <p class="section-title flex items-center gap-2"><GraduationCap size={20} class="text-primary" /> Pwnbook</p>
-      <p class="mb-5 text-muted">เรียน Pwnable เป็นลำดับขั้น มีโจทย์ให้ลองทำ</p>
+      <p class="mb-5 text-muted">{site.pages.home}</p>
       <div class="grid gap-3 sm:grid-cols-2">
         {
           // With an odd number of sections the last card takes the whole row, so no slot is left empty.

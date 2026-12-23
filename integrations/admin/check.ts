@@ -238,7 +238,7 @@ export function createChecker(root: string) {
     return problems;
   }
 
-  return { bodyIssues, entryProblems, dataProblems };
+  return { bodyIssues, entryProblems, dataProblems, linkProblem };
 }
 
 /** Every file of the site that has something wrong with it. */

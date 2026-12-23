@@ -4,17 +4,18 @@ import Check from '@lucide/astro/icons/check';
 import ChevronRight from '@lucide/astro/icons/chevron-right';
 import Base from '../../layouts/Base.astro';
 import { exercisesOf, getPwnbook, summaryOf } from '../../lib/content';
+import { site } from '../../site.config';
 
 const sections = await getPwnbook();
 const total = sections.reduce((n, s) => n + s.lessons.length, 0);
 const first = sections[0]?.lessons[0];
 ---
 
-<Base title="Pwnbook" description="แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน มีโจทย์ให้ลองทำ">
+<Base title="Pwnbook" description={site.pages.pwnbook}>
   <!-- <pwn-progress> (src/scripts/practice.ts) fills in what this reader has read and solved. -->
   <pwn-progress class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
     <h1 class="text-[2rem] leading-[1.25] font-bold sm:text-[2.5rem] sm:leading-[1.2]">Pwnbook</h1>
-    <p class="mt-2 text-muted">แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน อ่านฟรี มีโจทย์ให้ลองทำ</p>
+    <p class="mt-2 text-muted">{site.pages.pwnbook}</p>
     <p class="mt-2 text-sm text-muted">{sections.length} หมวด · {total} บทเรียน</p>
     <div class="mt-4 flex flex-wrap items-center gap-2">
       {

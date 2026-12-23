@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Bold,
+  BookA,
   BookOpen,
   Code,
   Copy,
@@ -44,6 +45,7 @@ import { convertDump } from '../lib/dump';
 import { excerpt, firstImage } from '../lib/summary';
 import { site } from '../site.config';
 import { BlockMenu } from './BlockMenu';
+import { GlossaryPanel } from './Glossary';
 import { MediaPanel, SectionsPanel, SettingsPanel } from './Panels';
 import { ProblemsPanel, PublishDialog } from './Publish';
 import { MEMORY_TEMPLATE, type BlockTemplate } from './templates';
@@ -75,10 +77,11 @@ import {
   type SectionDef,
 } from './shared';
 
-type Tab = 'content' | 'sections' | 'media' | 'problems' | 'settings';
+type Tab = 'content' | 'sections' | 'glossary' | 'media' | 'problems' | 'settings';
 const TABS = [
   ['content', PenLine, 'เนื้อหา'],
   ['sections', FolderTree, 'Sections'],
+  ['glossary', BookA, 'อภิธานศัพท์'],
   ['media', Images, 'ไฟล์/รูป'],
   ['problems', ListChecks, 'ตรวจทั้งเว็บ'],
   ['settings', SlidersHorizontal, 'ตั้งค่าเว็บ'],
@@ -185,9 +188,11 @@ export default function AdminApp() {
   const [git, setGit] = useState<GitState | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [filter, setFilter] = useState('');
-  const [tab, setTab] = useState<Tab>('content');
+  // Kept across a reload: saving the glossary restarts the dev server, which reloads this page.
+  const [tab, setTab] = useState<Tab>(() => TABS.find(([id]) => id === sessionStorage.getItem('admin:tab'))?.[0] ?? 'content');
   const [sectionsDirty, setSectionsDirty] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [glossaryDirty, setGlossaryDirty] = useState(false);
   const [newKind, setNewKind] = useState<{ kind: Kind; section?: string }>({ kind: 'post' });
   const [moving, setMoving] = useState(false);
   const [uploading, setUploading] = useState<UploadRequest | null>(null);
@@ -244,6 +249,7 @@ export default function AdminApp() {
 
   useEffect(() => localStorage.setItem('admin:autosave', autosave ? 'on' : 'off'), [autosave]);
   useEffect(() => localStorage.setItem('admin:preview', showPreview ? 'on' : 'off'), [showPreview]);
+  useEffect(() => sessionStorage.setItem('admin:tab', tab), [tab]);
 
   /** Run file operations one at a time: a save, a reorder and a move of the same file must never overlap. */
   const exclusive = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
@@ -457,9 +463,11 @@ export default function AdminApp() {
     return () => clearTimeout(t);
   }, [autosave, dirty, conflict, current, save]);
 
-  const unsaved = [dirty && 'เรื่องที่เปิดอยู่', sectionsDirty && 'Sections', settingsDirty && 'ตั้งค่าเว็บ'].filter(Boolean).join(', ');
-  // The Sections and settings tabs answer Ctrl+S themselves; everywhere else it must at least not open the browser's dialog.
-  useSaveShortcut(tab !== 'sections' && tab !== 'settings', () => {
+  const unsaved = [dirty && 'เรื่องที่เปิดอยู่', sectionsDirty && 'Sections', glossaryDirty && 'อภิธานศัพท์', settingsDirty && 'ตั้งค่าเว็บ']
+    .filter(Boolean)
+    .join(', ');
+  // The Sections, glossary and settings tabs answer Ctrl+S themselves; everywhere else it must at least not open the browser's dialog.
+  useSaveShortcut(tab !== 'sections' && tab !== 'glossary' && tab !== 'settings', () => {
     if (tab === 'content') save();
   });
   useEffect(() => {
@@ -636,7 +644,7 @@ export default function AdminApp() {
               className={`btn-ghost !px-2.5 !py-1.5 ${tab === id ? '!bg-primary-soft !text-primary-strong' : ''}`}
             >
               <Icon size={16} /> <span className="max-[1399px]:hidden">{label}</span>
-              {((id === 'sections' && sectionsDirty) || (id === 'settings' && settingsDirty)) && (
+              {((id === 'sections' && sectionsDirty) || (id === 'glossary' && glossaryDirty) || (id === 'settings' && settingsDirty)) && (
                 <span className="size-1.5 rounded-full bg-amber-500" title="ยังไม่บันทึก" />
               )}
             </button>
@@ -684,6 +692,14 @@ export default function AdminApp() {
         notify={notify}
         onSaved={() => act(async () => {})}
         onDirty={setSectionsDirty}
+      />
+      <GlossaryPanel
+        active={tab === 'glossary'}
+        entries={entries}
+        unsavedElsewhere={[dirty && 'เรื่องที่เปิดอยู่', sectionsDirty && 'Sections', settingsDirty && 'ตั้งค่าเว็บ'].filter(Boolean).join(', ')}
+        notify={notify}
+        onSaved={refreshGit}
+        onDirty={setGlossaryDirty}
       />
       {tab === 'media' && <MediaPanel notify={notify} onChanged={() => act(async () => {})} />}
       {tab === 'problems' && <ProblemsPanel notify={notify} onOpen={openProblem} />}

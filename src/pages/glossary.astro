@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import ArrowRight from '@lucide/astro/icons/arrow-right';
 import Base from '../layouts/Base.astro';
+import { site } from '../site.config';
 import { inline, type Hast } from '../lib/blocks/shared';
 
 // The same entries src/lib/markdown/glossary.ts marks in articles; each has an anchor: /glossary/#canary
@@ -12,12 +13,11 @@ const textOf = (node: Hast): string => node.value ?? (node.children ?? []).map(t
 const CODE = 'rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-primary-strong';
 ---
 
-<Base title="อภิธานศัพท์" description="ศัพท์ที่ใช้ในบทเรียนของ PwnArEalm พร้อมความหมายสั้น ๆ">
+<Base title="อภิธานศัพท์" description={site.pages.glossary}>
   <div class="mx-auto w-full max-w-[54rem] pt-2 pb-8 sm:px-4">
     <h1 class="text-[2rem] leading-[1.25] font-bold sm:text-[2.5rem] sm:leading-[1.2]">อภิธานศัพท์</h1>
-    <p class="mt-2 text-muted">
-      ศัพท์ที่เจอในบทเรียน {terms.length} คำ ในบทเรียนชี้ที่คำที่มีเส้นประก็เห็นความหมายเดียวกันนี้
-    </p>
+    <p class="mt-2 text-muted">{site.pages.glossary}</p>
+    <p class="mt-2 text-sm text-muted">{terms.length} คำ</p>
     <label class="mt-5 block">
       <span class="sr-only">กรองคำ</span>
       <input

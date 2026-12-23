@@ -3,6 +3,12 @@
   "tagline": "Acknowledge your memory and Own the flow.",
   "description": "เว็บรวบรวมเนื้อหา pwnable ภาษาไทย ตั้งแต่ buffer overflow ง่าย ๆ จนจบ kernel exploitation ",
   "heroPrompt": "$ ./pwnarealm --learn",
+  "pages": {
+    "home": "เรียน Pwnable เป็นลำดับขั้น มีโจทย์ให้ลองทำ",
+    "pwnbook": "แบบเรียน Pwnable ภาษาไทย เรียงตามลำดับการอ่าน อ่านฟรี มีโจทย์ให้ลองทำ",
+    "blog": "บทความ, CTF writeup และโน้ตเกี่ยวกับ Pwnable และ Reverse Engineering",
+    "glossary": "ศัพท์ที่เจอในบทเรียน ในบทเรียนชี้ที่คำที่มีเส้นประก็เห็นความหมายเดียวกันนี้"
+  },
   "defaultHue": 85,
   "repo": "https://github.com/XCNXD/Pwnarealm",
   "branch": "main",
