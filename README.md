@@ -28,6 +28,7 @@ npm run dev
    - **กล่องข้อความ:** ปุ่ม 💬 หรือพิมพ์ `> [!TIP]` / `[!NOTE]` / `[!WARNING]` / `[!IMPORTANT]` / `[!CAUTION]`
    - **Memory แบบขยับได้:** ปุ่มรูป RAM บน toolbar ใส่ code block ภาษา `memory` ให้ เขียน stack หรือ byte เป็นข้อความ แล้วเว็บวาดเป็นภาพที่กดดูทีละขั้นพร้อม animation ผูกกับ code block ด้านบน (`code: above` + `line:`) และอ้างจากข้อความด้วยลิงก์ `#id:ขั้น` ได้ (ไวยากรณ์ทั้งหมดอยู่ในโพสต์ "PwnArEalm โฉมใหม่")
    - **Block อื่น ๆ:** ปุ่ม **Block** บน toolbar ใส่โครงของ `payload`, `gdb`/`console`, `challenge` (มีช่องตรวจ flag), `quiz`, `checksec`, `vmmap`, `tree`, แท็บ และกล่องคำใบ้/เฉลยที่พับได้ เลือกข้อความที่คัดลอกจาก gdb แล้วกด "แปลงข้อความที่เลือก" เพื่อเปลี่ยนเป็น block ได้
+   - **Diagram:** ปุ่ม Stack / ลูกศร บน toolbar หรือพิมพ์ code block ภาษา `stack` / `flow` / `chain` (ดูหัวข้อ [Diagram](#diagram))
 4. เขียนเสร็จ เอาติ๊ก **Draft** ออก แล้วกด **Publish** → ดู diff ของแต่ละไฟล์ได้ก่อน แล้ว commit + push ให้เอง เว็บอัปเดตภายใน ~1 นาที
    - ส่งเฉพาะเนื้อหา โค้ดที่แก้ค้างหรือ `git add` ไว้จะไม่ติดไปด้วย
    - ถ้ามีไฟล์ที่ทำให้ build พังหรือลิงก์เสีย จะบอกไฟล์และบรรทัดให้แก้ก่อน
@@ -92,6 +93,44 @@ Frontmatter บทเรียน: `title`, `description`, `date` (วันท�
 Section ใหม่: เพิ่มใน `src/content/sections.yaml` (`id` = ชื่อโฟลเดอร์ใต้ `src/content/pwnbook/`) section ที่ยังไม่มีบทจะถูกซ่อนเอง ถ้ามีบทเรียนอยู่ในโฟลเดอร์ที่ไม่มีใน `sections.yaml` build จะหยุดและบอกชื่อไฟล์
 
 Code block รองรับ `c`, `python`, `bash`, `asm`/`x86asm` (gdb disassembly) ฯลฯ ใส่ชื่อไฟล์ได้ด้วย ```` ```c title="exploit.c" ````
+
+### Diagram
+
+วาด Stack / memory layout ได้โดยไม่ต้องพิมพ์ ASCII art หรือ HTML แค่เขียน code block ภาษา `stack` บรรทัดละช่อง ในรูปแบบ `address | ข้อมูล | หมายเหตุ` (address กับหมายเหตุไม่ใส่ก็ได้)
+
+````md
+```stack title="Stack ของ vuln()"
+rsp+0x20 | buff[32]
+...
+rsp+0x40 | Saved rbp
+! rsp+0x48 | Return Address | เขียนทับตรงนี้
+```
+````
+
+กล่องที่ต่อกันด้วยลูกศร (linked list, pointer) ใช้ภาษา `chain` บรรทัดละเส้น `ชื่อ { ช่อง | ช่อง }` คือกล่อง ส่วนข้อความเปล่า ๆ คือป้าย
+
+````md
+```chain
+fs:[0] -> play() { Next | Handler } -> main() { Next | Handler } -> 0xffffffff
+```
+````
+
+ขั้นตอนหรือชั้นที่เรียงจากบนลงล่าง ใช้ภาษา `flow` เขียนเหมือน `stack` แต่จะมีลูกศรคั่นให้
+
+````md
+```flow
+kernel32.dll | WriteFile()
+ntdll.dll | NtWriteFile() | ชั้นสุดท้ายใน User space
+--- syscall
+Kernel | ntoskrnl.exe
+```
+````
+
+- `--- ข้อความ` (ใน `stack` และ `flow`) = เส้นแบ่งเขต จะใส่ข้อความหรือไม่ใส่ก็ได้
+- ขึ้นต้นบรรทัดหรือกล่องด้วย `!` = สีแดง, `*` = สีธีม, `+` = สีเขียว
+- `...` ในบรรทัดเดี่ยว ๆ = ช่องที่ข้ามไป
+- `title="..."` = คำอธิบายใต้รูป (ใน title ห้ามมี backtick เพราะ Markdown ไม่ยอม)
+- ในช่องและหมายเหตุ ใช้ backtick ครอบเพื่อให้เป็น `code` ได้
 
 ## Deploy (Cloudflare Workers)
 

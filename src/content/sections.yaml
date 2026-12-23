@@ -24,3 +24,19 @@
   title: "Linux Kernel space: Fundamental"
   description: พื้นฐานสำหรับ Kernel และ พื้นฐานก่อน Exploitation ในฝั่ง Supervisor
   order: 60
+- id: windows/fundamental
+  title: "Windows User space: Fundamental"
+  description: พื้นฐานก่อน Exploitation บน Windows ตั้งแต่ PE, DLL, Calling Convention ไปจนถึง Mitigation
+  order: 80
+- id: windows/stack-based
+  title: "Windows User space: Stack-based"
+  description: Buffer overflow บน Windows ตั้งแต่เขียนทับ Return Address ไปจนถึงการ bypass mitigation
+  order: 90
+- id: windows/format-string
+  title: "Windows User space: Format String"
+  description: ช่องโหว่ format string บน Windows ตั้งแต่ leak address ไปจนถึง %n ที่โดนปิดไว้
+  order: 100
+- id: windows/heap-based
+  title: "Windows User space: Heap-based"
+  description: NT Heap, LFH และ การโจมตี Heap บน Windows
+  order: 110
