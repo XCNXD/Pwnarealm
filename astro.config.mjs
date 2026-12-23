@@ -10,6 +10,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import { callouts } from './src/lib/markdown/callouts.ts';
 import { externalLinks } from './src/lib/markdown/external-links.ts';
 import { figures } from './src/lib/markdown/figures.ts';
+import { diagrams } from './src/lib/markdown/diagrams.ts';
 import { dropEmptyTextMarkers } from './src/lib/markdown/empty-text-markers.ts';
 import adminEditor from './integrations/admin-editor.ts';
 
@@ -46,7 +47,7 @@ export default defineConfig({
     sitemap({ filter: (page) => !page.includes('/admin') }),
   ],
   markdown: {
-    processor: satteri({ hastPlugins: [callouts, externalLinks, figures] }),
+    processor: satteri({ hastPlugins: [diagrams, callouts, externalLinks, figures] }),
   },
   vite: {
     plugins: [tailwindcss()],

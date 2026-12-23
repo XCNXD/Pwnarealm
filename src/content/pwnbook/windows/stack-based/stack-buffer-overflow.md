@@ -85,11 +85,11 @@ cl /GS- /Od /Zi vuln.c /Fe:vuln.exe /link /DYNAMICBASE:NO /FIXED /DEBUG
 
 เพราะฉะนั้นแล้วหน้าตาของ Stack ก็จะเป็นประมาณนี้ครับ
 
-```text
- rsp+0x00  Shadow Space (0x20)   <- เผื่อไว้ให้ printf / scanf
- rsp+0x20  buff[32]
- rsp+0x40  (padding 8 bytes)
- rsp+0x48  Return Address        <- กลับไปที่ main
+```stack title="Stack ของ vuln()"
+rsp+0x00 | Shadow Space (0x20) | เผื่อไว้ให้ printf / scanf
+* rsp+0x20 | buff[32]
+rsp+0x40 | (padding 8 bytes)
+! rsp+0x48 | Return Address | กลับไปที่ main
 ```
 
 ## ลองใส่ input ปกติดูก่อน
@@ -140,7 +140,7 @@ cl /GS- /Od /Zi vuln.c /Fe:vuln.exe /link /DYNAMICBASE:NO /FIXED /DEBUG
 
 address ของ `win` ถามจาก `WinDbg` ได้เลย
 
-```text
+```text title="WinDbg"
 0:000> x vuln!win
 00000001`40001000 vuln!win (void)
 ```

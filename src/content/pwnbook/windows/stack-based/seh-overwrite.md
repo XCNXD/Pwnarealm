@@ -51,12 +51,8 @@ struct _EXCEPTION_REGISTRATION_RECORD {
 
 แต่ละ record จะชี้ต่อกันไปเรื่อย ๆ เป็น `Linked List` เรียกว่า **`SEH Chain`** และ หัวของ chain จะถูกเก็บไว้ที่ `fs:[0]` (ตัวแรกสุดของ `TEB`)
 
-```text
- fs:[0] ──> ┌──────────┐      ┌──────────┐      ┌──────────┐
-            │ Next     │ ───> │ Next     │ ───> │ Next     │ ───> 0xffffffff
-            │ Handler  │      │ Handler  │      │ Handler  │
-            └──────────┘      └──────────┘      └──────────┘
-              play()            main()            ntdll
+```chain title="SEH Chain"
+fs:[0] -> play() { Next | Handler } -> main() { Next | Handler } -> ntdll { Next | Handler } -> 0xffffffff
 ```
 
 พอเกิด exception ขึ้นมา Windows ก็จะไล่ไปตาม chain นี้ แล้วเรียก `Handler` ทีละตัวจนกว่าจะมีใครรับไปจัดการ
@@ -146,15 +142,16 @@ player!play:
 0040107f  call    player!memcpy
 ```
 
-```text
- ebp-0x11c   line[256]            <- memcpy เริ่มเขียนตรงนี้
- ebp-0x1c    Stack Cookie
- ebp-0x18    ...
- ebp-0x10    SEH Record: Next     <- offset 268
- ebp-0x0c    SEH Record: Handler  <- offset 272
- ebp-0x08    ...
- ebp         Saved ebp
- ebp+0x04    Return Address
+```stack title="Stack ของ play()"
+* ebp-0x11c | line[256] | memcpy เริ่มเขียนตรงนี้
+...
+ebp-0x1c | Stack Cookie
+ebp-0x18 | ...
+! ebp-0x10 | SEH Record: Next | offset 268
+! ebp-0x0c | SEH Record: Handler | offset 272
+ebp-0x08 | ...
+ebp | Saved ebp
+ebp+0x04 | Return Address
 ```
 
 `line` อยู่ที่ `ebp-0x11c` ส่วน `SEH Record` อยู่ที่ `ebp-0x10` เพราะฉะนั้นแล้ว offset ก็คือ `0x11c - 0x10 = 0x10c` หรือ **268 bytes** ครับ
@@ -219,10 +216,10 @@ EXCEPTION_DISPOSITION Handler(
 
 argument ตัวที่สองคือ **address ของ `SEH Record` ที่เราเพิ่งเขียนทับไป** นั่นเองครับ! และ เพราะว่าเป็น 32-bit ตัว argument ก็เลยวางอยู่บน Stack
 
-```text
- esp+0x0    Return Address (กลับเข้า ntdll)
- esp+0x4    ExceptionRecord
- esp+0x8    EstablisherFrame   ──>  SEH Record ของเรา (Next)
+```stack title="Stack ตอนที่ Handler ถูกเรียก"
+esp+0x0 | Return Address | กลับเข้า ntdll
+esp+0x4 | ExceptionRecord
+* esp+0x8 | EstablisherFrame | ชี้ไปที่ SEH Record ของเรา (`Next`)
 ```
 
 เพราะฉะนั้นแล้ว ถ้าเราให้ `Handler` ชี้ไปที่ gadget **`pop ; pop ; ret`**
@@ -235,12 +232,13 @@ argument ตัวที่สองคือ **address ของ `SEH Record` �
 
 4 bytes ก็พอครับ เพราะเราแค่ใส่ `jmp short` (2 bytes) เพื่อกระโดดข้าม `Handler` ไปหา shellcode ที่วางต่อท้ายไว้
 
-```text
- line        "A" x 268
- Next        eb 06 90 90      jmp short +6 ; nop ; nop    ──┐
- Handler     0x00401412       pop ecx ; pop ecx ; ret       │ ข้ามไป
- +0x8        shellcode  <───────────────────────────────────┘
- ...         "C" ยาว ๆ จนทะลุ Stack
+```stack title="Payload"
+line | "A" x 268
+* Next | eb 06 90 90 | `jmp short +6 ; nop ; nop` ข้าม Handler ไป
+! Handler | 0x00401412 | `pop ecx ; pop ecx ; ret`
++ +0x8 | shellcode | `jmp` มาลงตรงนี้
+...
+| "C" ยาว ๆ | จนทะลุ Stack
 ```
 
 `eb 06` คือ `jmp` ไปข้างหน้า 6 bytes นับจากท้ายคำสั่ง ซึ่งก็คือข้าม `nop` 2 ตัว กับ `Handler` อีก 4 bytes พอดีครับ

@@ -89,16 +89,16 @@ mov  r9,  [r11+0x20]    ; DllBase
 
 จำ `IAT` ที่เก็บว่าโปรแกรม **import** อะไรเข้ามาบ้างได้ไหมครับ ฝั่ง `DLL` เองก็มีตารางที่บอกว่ามัน **export** อะไรออกไปบ้างเหมือนกัน เรียกว่า `Export Directory`
 
-```text
- kernel32 base
-   +0x3c        e_lfanew            -> offset ไปหา NT Headers
-   NT + 0x88    Export Directory RVA
+```stack title="จาก Base ของ kernel32.dll ไปหา Export Directory"
+base+0x3c | e_lfanew | offset ไปหา NT Headers
+NT+0x88 | Export Directory RVA
+```
 
- Export Directory
-   +0x18  NumberOfNames             จำนวนชื่อทั้งหมด
-   +0x1c  AddressOfFunctions        array ของ address (RVA)
-   +0x20  AddressOfNames            array ของชื่อ function (RVA)
-   +0x24  AddressOfNameOrdinals     array ที่เชื่อม "ชื่อ" กับ "address"
+```stack title="Export Directory"
++0x18 | NumberOfNames | จำนวนชื่อทั้งหมด
++0x1c | AddressOfFunctions | array ของ address (RVA)
++0x20 | AddressOfNames | array ของชื่อ function (RVA)
++0x24 | AddressOfNameOrdinals | array ที่เชื่อม "ชื่อ" กับ "address"
 ```
 
 > [!TIP]

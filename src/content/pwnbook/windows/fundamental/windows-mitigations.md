@@ -107,12 +107,12 @@ echo.
 - [3] `mov [rsp+40h], rax` แล้วค่อยวางไว้บน Stack ระหว่าง `buff` กับ `Return Address`
 - [4] ก่อน `ret` ก็หยิบกลับมา `XOR` กับ `rsp` อีกรอบ แล้วส่งให้ `__security_check_cookie` ตรวจ
 
-```text
- rsp+0x00  Shadow Space (0x20)
- rsp+0x20  buff[32]
- rsp+0x40  Stack Cookie          <- __security_cookie ^ rsp
- rsp+0x48  (padding)
- rsp+0x58  Return Address
+```stack title="Stack ของ vuln() เมื่อเปิด /GS"
+rsp+0x00 | Shadow Space (0x20)
+rsp+0x20 | buff[32]
+* rsp+0x40 | Stack Cookie | `__security_cookie ^ rsp`
+rsp+0x48 | (padding)
+rsp+0x58 | Return Address
 ```
 
 ถ้าเรา overflow จาก `buff` ไปให้ถึง `Return Address` ก็ต้องเหยียบ cookie ไปด้วยแน่นอน และ ถ้าค่ามันไม่ตรง โปรแกรมก็จะถูกปิดทิ้งทันทีครับ

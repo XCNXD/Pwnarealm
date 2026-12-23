@@ -26,6 +26,7 @@ npm run dev
    - **ใส่รูป:** Ctrl+V วางภาพจาก clipboard, ลากไฟล์มาวาง หรือกดปุ่มรูปบน toolbar แล้วตั้งชื่อไฟล์ โฟลเดอร์ และข้อความใต้รูปได้ก่อนอัปโหลด (กด Enter เพื่อใช้ค่าที่เสนอให้) รูปที่เคยอัปโหลดแล้วกดปุ่มคลังรูปเพื่อเลือกมาใส่ซ้ำได้
    - **แนบไฟล์โจทย์:** ลากไฟล์มาวาง หรือ "เพิ่มไฟล์" ในข้อมูลบทความ (โชว์เป็นปุ่มดาวน์โหลด)
    - **กล่องข้อความ:** ปุ่ม 💬 หรือพิมพ์ `> [!TIP]` / `[!NOTE]` / `[!WARNING]` / `[!IMPORTANT]` / `[!CAUTION]`
+   - **Diagram:** ปุ่ม Stack / ลูกศร บน toolbar หรือพิมพ์ code block ภาษา `stack` / `flow` / `chain` (ดูหัวข้อ [Diagram](#diagram))
 4. เขียนเสร็จ เอาติ๊ก **Draft** ออก แล้วกด **Publish** → commit + push ให้เอง เว็บอัปเดตภายใน ~1 นาที
 
 ### อย่างอื่นที่ทำได้ใน Editor
@@ -74,6 +75,44 @@ Frontmatter บทเรียน: `title`, `description`, `order` (เลขน
 Section ใหม่: เพิ่มใน `src/content/sections.yaml` (`id` = ชื่อโฟลเดอร์ใต้ `src/content/pwnbook/`) section ที่ยังไม่มีบทจะถูกซ่อนเอง
 
 Code block รองรับ `c`, `python`, `bash`, `asm`/`x86asm` (gdb disassembly) ฯลฯ ใส่ชื่อไฟล์ได้ด้วย ```` ```c title="exploit.c" ````
+
+### Diagram
+
+วาด Stack / memory layout ได้โดยไม่ต้องพิมพ์ ASCII art หรือ HTML แค่เขียน code block ภาษา `stack` บรรทัดละช่อง ในรูปแบบ `address | ข้อมูล | หมายเหตุ` (address กับหมายเหตุไม่ใส่ก็ได้)
+
+````md
+```stack title="Stack ของ vuln()"
+rsp+0x20 | buff[32]
+...
+rsp+0x40 | Saved rbp
+! rsp+0x48 | Return Address | เขียนทับตรงนี้
+```
+````
+
+กล่องที่ต่อกันด้วยลูกศร (linked list, pointer) ใช้ภาษา `chain` บรรทัดละเส้น `ชื่อ { ช่อง | ช่อง }` คือกล่อง ส่วนข้อความเปล่า ๆ คือป้าย
+
+````md
+```chain
+fs:[0] -> play() { Next | Handler } -> main() { Next | Handler } -> 0xffffffff
+```
+````
+
+ขั้นตอนหรือชั้นที่เรียงจากบนลงล่าง ใช้ภาษา `flow` เขียนเหมือน `stack` แต่จะมีลูกศรคั่นให้
+
+````md
+```flow
+kernel32.dll | WriteFile()
+ntdll.dll | NtWriteFile() | ชั้นสุดท้ายใน User space
+--- syscall
+Kernel | ntoskrnl.exe
+```
+````
+
+- `--- ข้อความ` (ใน `stack` และ `flow`) = เส้นแบ่งเขต จะใส่ข้อความหรือไม่ใส่ก็ได้
+- ขึ้นต้นบรรทัดหรือกล่องด้วย `!` = สีแดง, `*` = สีธีม, `+` = สีเขียว
+- `...` ในบรรทัดเดี่ยว ๆ = ช่องที่ข้ามไป
+- `title="..."` = คำอธิบายใต้รูป (ใน title ห้ามมี backtick เพราะ Markdown ไม่ยอม)
+- ในช่องและหมายเหตุ ใช้ backtick ครอบเพื่อให้เป็น `code` ได้
 
 ## Deploy (Cloudflare Workers)
 
