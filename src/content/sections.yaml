@@ -24,3 +24,7 @@
   title: "Linux Kernel space: Fundamental"
   description: พื้นฐานสำหรับ Kernel และ พื้นฐานก่อน Exploitation ในฝั่ง Supervisor
   order: 60
+- id: windows/fundamental
+  title: "Windows User space: Fundamental"
+  description: พื้นฐานก่อน Exploitation บน Windows ตั้งแต่ PE, DLL, Calling Convention ไปจนถึง Mitigation
+  order: 80
