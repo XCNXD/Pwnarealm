@@ -10,6 +10,7 @@ downloads:
 author:
   name: Vicxyle
   url: https://github.com/accuratelyzVicxyle
+date: 2026-12-23
 ---
 
 # บทนำ
