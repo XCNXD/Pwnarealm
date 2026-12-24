@@ -40,3 +40,23 @@
   title: "Windows User space: Heap-based"
   description: NT Heap, LFH และ การโจมตี Heap บน Windows
   order: 110
+- id: windows/cpp-objects
+  title: "Windows User space: C++ Objects"
+  description: object ของ C++ ใน memory, vtable และ การ hijack virtual call ทั้งตอนที่ไม่มี และ มี CFG
+  order: 115
+- id: windows/internals
+  title: "Windows Internals"
+  description: เปิดฝาเครื่องดูของที่เราใช้มาตลอด Virtual Memory, PE, Loader, Process, Thread, System Call, Object, Token และ I/O
+  order: 117
+- id: windows/kernel-fundamental
+  title: "Windows Kernel space: Fundamental"
+  description: พื้นฐานของ Windows Kernel, Driver และ เป้าหมายของ Kernel Exploitation บน Windows
+  order: 120
+- id: windows/kernel-stack-based
+  title: "Windows Kernel space: Code Execution"
+  description: คุม RIP ใน Ring 0 ด้วย Stack Buffer Overflow, Double Fetch, Stack Pivot, Use After Free และ Uninitialized Variable จนได้สิทธิ์ SYSTEM
+  order: 130
+- id: windows/kernel-data-only
+  title: "Windows Kernel space: Arbitrary Read/Write"
+  description: เมื่อ Driver ยอมอ่าน/เขียน memory ของ Kernel ให้เรา ไม่ต้องมี shellcode ก็ได้ SYSTEM ใช้ leak Stack Cookie ได้ และ แก้ Privileges ใน Token ได้ด้วย
+  order: 140

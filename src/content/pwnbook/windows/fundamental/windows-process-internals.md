@@ -97,6 +97,27 @@ KERNEL32 | BaseThreadInitThunk
 > `Free` 127 TB คือที่ว่างใน `Address Space` ของ Process 64-bit ครับ ไม่ใช่ RAM จริง ๆ นะ 555 \
 > ส่วน `Stack` 3 MB กับ `TEB` 3 อัน ก็เพราะว่าตอนนี้ Process มีอยู่ 3 Threads ครับ Windows แอบสร้าง Thread เพิ่มมาช่วยโหลด `DLL` ให้เราด้วย
 
+ถ้าเอามาเรียงตาม address จริง ๆ ก็จะได้แผนที่ประมาณนี้ครับ (address ของ Stack และ Heap จะเปลี่ยนทุกครั้งที่รัน)
+
+```stack title="แผนที่ memory ของ demo.exe (จาก tab Memory Map ของ x64dbg)"
+0x7FFE0000 | KUSER_SHARED_DATA | `r--`
+...
+0xCB5AD58000 | PEB, TEB | `rw-`
+0xCB5AEF8000 | Stack | `rw-` ไม่มี `x` = `DEP`
+...
+0x2239C200000 | Heap | `rw-`
+...
+--- demo.exe
+0x7FF778660000 | PE Header | `r--`
+* 0x7FF778661000 | .text | `r-x` โค้ดของเรา
+0x7FF7786BE000 | .rdata | `r--`
+0x7FF7786D0000 | .data | `rw-` ตัวแปร global
+--- DLL
+0x7FFC9BDF0000 | ucrtbase.dll
+0x7FFC9E210000 | kernel32.dll
+0x7FFC9E8C0000 | ntdll.dll | แต่ละตัวมี `.text`, `.data` ของตัวเองเหมือนกัน
+```
+
 # PEB: ข้อมูลของ Process
 
 `PEB` (Process Environment Block) คือ struct ที่ Windows เก็บทุกอย่างเกี่ยวกับ Process นี้ไว้ครับ และ มันอยู่ใน **User space** ที่เราอ่านได้ตรง ๆ เลย

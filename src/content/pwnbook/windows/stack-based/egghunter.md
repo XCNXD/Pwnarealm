@@ -211,15 +211,15 @@ $payload += $egg + $shellcode
 
 `shellcode32.bin` ก็คือตัวเดียวกับที่ใช้ในบท `SEH Overwrite` เลยครับ
 
-```stack title="ไฟล์ hunter.bin"
-0 | "A" x 68 | padding
-! 68 | 0x00401003 | `jmp esp`
-* 72 | Egghunter (50 bytes)
-122 | nop x 6
---- 128 bytes แรกถูก copy ลง Stack
-128 | "B" x 200 | อะไรก็ได้
-+ 328 | "w00tw00t" | Egg
-+ 336 | shellcode (124 bytes)
+```payload word=4 title="ไฟล์ hunter.bin (128 bytes แรกถูก copy ลง Stack ที่เหลืออยู่แค่บน Heap)"
+mark: 128 = จากตรงนี้ไปอยู่แค่บน Heap
+"A" * 68 | padding #dim
+p32(0x00401003) | `jmp esp` #red
+egghunter[50] | วิ่งบน Stack #gold
+"\x90" * 6 | nop
+"B" * 200 | ส่วนใหญ่อยู่แค่บน Heap #dim
+"w00tw00t" | Egg #green
+shellcode[124] | shellcode ตัวจริง #green
 ```
 
 # ดูของจริง
