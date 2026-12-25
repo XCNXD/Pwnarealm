@@ -82,6 +82,9 @@
 - id: control-flow
   term: control flow
   short: ลำดับคำสั่งที่โปรแกรมจะรัน คุม `rip` ได้ก็คุม control flow ได้
+- id: cr3
+  term: CR3
+  short: control register ที่เก็บตำแหน่งของ page table ชั้นบนสุดของ process ที่กำลังรัน การสลับ process คือการเปลี่ยนค่าใน register นี้
 - id: ctf
   term: CTF
   aliases: [Capture The Flag]
@@ -100,6 +103,10 @@
   term: device driver
   aliases: [driver, kernel driver, kernel module]
   short: โค้ดที่โหลดเข้าไปทำงานใน kernel เพื่อคุยกับ hardware หรือเพิ่มความสามารถ bug ในส่วนนี้จึงเป็น bug ของ kernel
+- id: direct-map
+  term: direct map
+  aliases: [direct mapping, physmap]
+  short: ช่วง address ของ kernel ที่ map RAM ทั้งเครื่องไว้เรียงกัน address ในช่วงนี้เท่ากับจุดเริ่มของ direct map บวก physical address
 - id: disassembly
   term: disassembly
   aliases: [disassemble, disassembler]
@@ -239,6 +246,9 @@
   term: LPE
   aliases: [Local Privilege Escalation, Privilege Escalation, privesc, ยกระดับสิทธิ์]
   short: ยกระดับสิทธิ์บนเครื่องที่เข้าถึงได้อยู่แล้ว เช่น จาก user ธรรมดาเป็น root
+- id: meltdown
+  term: Meltdown
+  short: ช่องโหว่ของ CPU ที่เปิดเผยในปี 2018 ทำให้โปรแกรมฝั่ง userspace อ่าน memory ของ kernel ได้ เป็นที่มาของ KPTI
 - id: mitigation
   term: mitigation
   aliases: [exploit mitigation]
@@ -285,6 +295,13 @@
 - id: padding
   term: padding
   short: byte ที่ใส่ให้เต็มระยะจนถึงจุดที่ต้องการเขียนทับ มักใช้ตัว `A` ซ้ำ ๆ
+- id: page-fault
+  term: page fault
+  short: exception ที่ CPU โยนเมื่อแปลง address ไม่ได้หรือสิทธิ์ไม่พอ ถ้า kernel แก้ให้ไม่ได้ process จะโดน `SIGSEGV`
+- id: page-table
+  term: page table
+  aliases: [page tables]
+  short: ตารางที่ CPU ใช้แปลง virtual address เป็น physical address บน x86-64 มี 4 ชั้นคือ PML4, PDPT, PD และ PT
 - id: partial-overwrite
   term: partial overwrite
   short: เขียนทับแค่ byte ท้าย ๆ ของ address ส่วนที่ ASLR สุ่มจึงยังเหมือนเดิม ใช้เปลี่ยนปลายทางได้โดยไม่ต้อง leak
@@ -302,6 +319,13 @@
   aliases: [Process Environment Block]
   short: โครงสร้างข้อมูลของแต่ละ process บน Windows เก็บรายชื่อ module ที่โหลด, base address และ heap ซึ่ง shellcode ใช้ไล่หา address ของ `kernel32.dll`
   link: /pwnbook/windows/fundamental/windows-process-internals/
+- id: pfn
+  term: PFN
+  aliases: [Page Frame Number]
+  short: เลขลำดับของ physical page คูณด้วย `0x1000` จะได้ physical address ของ page นั้น
+- id: physical-address
+  term: physical address
+  short: ตำแหน่งจริงบน RAM ซึ่งโปรแกรมไม่เห็นโดยตรง CPU แปลงมาจาก virtual address ผ่าน page table
 - id: pie
   term: PIE
   aliases: [Position Independent Executable]
@@ -323,6 +347,10 @@
   aliases: [protection ring]
   short: ระดับสิทธิ์ของ CPU ตั้งแต่ ring 0 (สูงสุด ใช้โดย kernel) ถึง ring 3 (ต่ำสุด ใช้โดยโปรแกรมทั่วไป)
   link: /pwnbook/kernel/fundamental/introduction-to-kernel-exploitation/
+- id: pte
+  term: PTE
+  aliases: [Page Table Entry]
+  short: ช่องใน page table ชั้นล่างสุด เก็บตำแหน่งของ physical page และสิทธิ์ของ page นั้น เช่น `P`, `R/W`, `U/S` และ `NX`
 - id: pwnable
   term: pwnable
   aliases: [pwn, binary exploitation]
@@ -355,6 +383,9 @@
 - id: ret
   term: ret
   short: คำสั่งที่ pop return address จากบนสุดของ stack ไปใส่ `rip` ใช้ตอนจบฟังก์ชัน
+- id: ret2dir
+  term: ret2dir
+  short: เทคนิคข้าม SMAP โดยให้ kernel เข้าถึงข้อมูลของ user ผ่าน address ใน direct map แทน address ฝั่ง user
 - id: ret2libc
   term: ret2libc
   aliases: [return to libc]
@@ -484,6 +515,9 @@
   term: stack pivot
   aliases: [stack pivoting]
   short: ย้าย `rsp` ไปยัง memory ที่เราคุมข้อมูลได้ เช่น heap หรือ buffer อื่น เพื่อให้มีที่วาง ROP chain พอ
+- id: swapgs
+  term: swapgs
+  short: คำสั่งที่สลับ `gs` ระหว่างค่าของ userspace กับค่าของ kernel ใช้ตอนเข้าและออกจาก kernel
 - id: symbol
   term: symbol
   aliases: [debug symbol]
@@ -502,6 +536,10 @@
   aliases: [Thread Environment Block, TIB]
   short: โครงสร้างข้อมูลของแต่ละ thread บน Windows เก็บขอบเขตของ stack, หัวของ SEH chain และ pointer ไป PEB เข้าถึงผ่าน `fs` (32-bit) หรือ `gs` (64-bit)
   link: /pwnbook/windows/fundamental/windows-process-internals/
+- id: tlb
+  term: TLB
+  aliases: [Translation Lookaside Buffer]
+  short: cache ใน CPU ที่จำผลการแปลง virtual address เป็น physical address ไว้ จะได้ไม่ต้องเดิน page table ทุกครั้ง
 - id: uaf
   term: use-after-free
   aliases: [UAF]
@@ -513,6 +551,10 @@
   term: userspace
   aliases: [user space, userland, user land]
   short: ฝั่งที่โปรแกรมทั่วไปทำงาน แตะ hardware หรือ memory ของ kernel ตรง ๆ ไม่ได้
+- id: virtual-address
+  term: virtual address
+  aliases: [virtual memory address]
+  short: address ที่โปรแกรมเห็นและใช้งาน ไม่ใช่ตำแหน่งจริงบน RAM แต่ละ process มีชุดของตัวเอง
 - id: virtualalloc
   term: VirtualAlloc
   short: Windows API ที่จอง memory ใหม่พร้อมกำหนดสิทธิ์ ใช้จองพื้นที่ที่ทั้งเขียนและรันได้สำหรับวาง shellcode
