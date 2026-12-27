@@ -184,9 +184,9 @@
 @media (prefers-reduced-motion: reduce) {
   .blk-btn { transition: none; }
 }
-/* Buttons that only a script can make work: copying, pouring bytes into a diagram, running a map again. */
+/* Buttons that only a script can make work: copying, pouring bytes into a diagram, running a map again, undoing flipped bits. */
 @media (scripting: none) {
-  .blk :is([data-copy], [data-fill], [data-vm-roll], [data-vm-reset]) {
+  .blk :is([data-copy], [data-fill], [data-vm-roll], [data-vm-reset], [data-bt-reset]) {
     display: none;
   }
 }

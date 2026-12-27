@@ -1,5 +1,6 @@
 import {
   ArrowDownToLine,
+  Binary,
   Flag,
   FolderTree,
   KeyRound,
@@ -137,6 +138,13 @@ export const BLOCKS: BlockTemplate[] = [
       '? `buf` 32 byte + saved rbp 8 byte',
     ),
     select: 'ต้องเขียนกี่ byte ถึงจะถึง return address?',
+  },
+  {
+    label: 'Bits',
+    hint: 'byte เดียวที่คนอ่านกด flip ทีละ bit แล้วเห็นค่าเปลี่ยน',
+    icon: Binary,
+    text: fenced('bits', 'title: ลอง flip ดู', 'value: 0x41', 'bit: 5', 'flips: 1', '0x41 = ตัว `A`', '0x61 = ตัว `a`'),
+    select: 'ลอง flip ดู',
   },
   {
     label: 'checksec',

@@ -8,6 +8,7 @@ import { render as vmmap } from '../blocks/vmmap.ts';
 import { render as tree } from '../blocks/tree.ts';
 import { render as challenge } from '../blocks/challenge.ts';
 import { render as quiz } from '../blocks/quiz.ts';
+import { render as bits } from '../blocks/bits.ts';
 import { diagram } from '../blocks/diagram.ts';
 
 /**
@@ -36,6 +37,7 @@ const BLOCKS: Record<string, (source: string, meta: Meta, page: Page) => Hast> =
   tree,
   challenge,
   quiz,
+  bits,
   stack: diagram('stack'),
   flow: diagram('flow'),
   chain: diagram('chain'),
