@@ -1,59 +1,173 @@
 /* ---------------------------------------------------------------------------
- * The framed card every teaching block is drawn in (card() in src/lib/blocks/shared.ts).
- * It looks like <pwn-memory>, so a lesson's diagrams and blocks read as one family.
+ * The visual language every teaching block shares: its tokens, the framed card (card() in
+ * src/lib/blocks/shared.ts) and the parts a card is made of.
+ *
+ * Colour has two jobs. An identity hue says who owns some bytes: a chunk, a piece, a region. A state
+ * colour says what happened to them, and never alone: a ring, a tick, a word or an icon goes with it.
  * ------------------------------------------------------------------------ */
 :root {
-  --blk-red: oklch(0.63 0.2 25);
-  --blk-green: oklch(0.68 0.15 150);
-  --blk-blue: oklch(0.65 0.15 250);
-  --blk-violet: oklch(0.62 0.18 300);
+  /* Identity: muted, and the same at every theme hue, because a lesson may call one by its name. */
+  --blk-teal: oklch(0.63 0.09 185);
+  --blk-terracotta: oklch(0.63 0.105 38);
+  --blk-lavender: oklch(0.63 0.1 308);
+  --blk-ochre: oklch(0.65 0.1 82);
+  --blk-slate: oklch(0.63 0.07 250);
+  --blk-neutral: var(--text-muted);
+  /* State: the #red #green #blue of an author. Nearly twice the chroma, so no region passes for a warning. */
+  --blk-red: oklch(0.63 0.19 24);
+  --blk-green: oklch(0.67 0.13 162);
+  --blk-blue: oklch(0.65 0.13 255);
+  --blk-violet: var(--blk-lavender);
+
   /*
-   * The hues above are for fills, borders and tints. As text, or as an icon, they are too pale on
-   * a light card and too dark on a dark one; each has an ink that reads (4.5:1) on the card and on
-   * a tint of its own hue, at every theme hue.
+   * The hues above are for fills and lines. As text, or as an icon, they are too pale on a light
+   * card and too dark on a dark one; each has an ink that reads (4.5:1) on the card, on a panel,
+   * on a tile and on the tint of its own hue, at every theme hue.
    */
-  --blk-red-ink: oklch(0.48 0.19 25);
-  --blk-green-ink: oklch(0.46 0.13 150);
-  --blk-blue-ink: oklch(0.47 0.15 250);
-  --blk-violet-ink: oklch(0.48 0.18 300);
+  --blk-teal-ink: oklch(0.43 0.08 185);
+  --blk-terracotta-ink: oklch(0.43 0.08 38);
+  --blk-lavender-ink: oklch(0.43 0.08 308);
+  --blk-ochre-ink: oklch(0.43 0.08 82);
+  --blk-slate-ink: oklch(0.43 0.08 250);
+  --blk-red-ink: oklch(0.43 0.14 24);
+  --blk-green-ink: oklch(0.43 0.1 162);
+  --blk-blue-ink: oklch(0.43 0.13 255);
+  --blk-violet-ink: var(--blk-lavender-ink);
+
+  /* How much of a hue goes into a tint (identity, state) and into a pill. */
+  --blk-mix: 32%;
+  --blk-mix-state: 26%;
+  --blk-mix-pill: 50%;
+  /* The line of what is selected or current: 3:1 on every tint, which the theme colour itself is not on a light one. */
+  --blk-ring: oklch(0.53 0.14 var(--hue));
+  /* A value that no longer matters still has to read on a tile, not just on the card. */
+  --blk-dim: 0.75;
+
+  --blk-r-card: 0.875rem;
+  --blk-r-panel: 0.625rem;
+  --blk-r-cell: 0.375rem;
+  --blk-r-pill: 999px;
+
+  --blk-s1: 0.25rem;
+  --blk-s2: 0.5rem;
+  --blk-s3: 0.75rem;
+  --blk-s4: 1rem;
+  --blk-s5: 1.5rem;
+  /* From the edge of a card to what is in it. Narrow cards make it smaller, at the end of this file. */
+  --blk-pad: 1.25rem;
+
+  --blk-fs-label: 0.75rem;
+  --blk-fs-small: 0.875rem;
+  --blk-fs-body: 1rem;
+  --blk-fs-lead: 1.125rem;
+  --blk-fs-hero: 1.5rem;
+
+  /* The height of a control. */
+  --blk-h: 2.25rem;
 }
-.dark {
-  --blk-red-ink: oklch(0.78 0.14 25);
-  --blk-green-ink: oklch(0.78 0.15 150);
-  --blk-blue-ink: oklch(0.78 0.12 250);
-  --blk-violet-ink: oklch(0.78 0.13 300);
+@media (pointer: coarse) {
+  :root {
+    --blk-h: 2.75rem;
+  }
 }
-/* Gold is the theme colour. The lesson page re-scopes that on <body>, so it is resolved again there. */
+/* On screen only, like the theme's own dark values (global.css). */
+@media screen {
+  .dark {
+    --blk-teal-ink: oklch(0.82 0.07 185);
+    --blk-terracotta-ink: oklch(0.82 0.07 38);
+    --blk-lavender-ink: oklch(0.82 0.07 308);
+    --blk-ochre-ink: oklch(0.82 0.07 82);
+    --blk-slate-ink: oklch(0.82 0.07 250);
+    --blk-red-ink: oklch(0.82 0.12 24);
+    --blk-green-ink: oklch(0.82 0.12 162);
+    --blk-blue-ink: oklch(0.82 0.1 255);
+    --blk-mix: 42%;
+    --blk-mix-state: 34%;
+    --blk-mix-pill: 58%;
+    --blk-ring: oklch(0.78 0.13 var(--hue));
+  }
+}
+/*
+ * Whatever is mixed from the theme's colours. The lesson page re-scopes those on <body>, so it is
+ * resolved again there. In oklab: through oklch the hue would swing over the card's own, and red
+ * and green both come out brown in the dark theme.
+ */
 :root,
 [data-reader] {
+  /* The card, then one step from it (a panel) and two (a tile, a cell, a button), towards a warm text colour: lighter in the dark theme, darker in the light one. */
+  --blk-card: color-mix(in oklab, var(--card-bg) 50%, var(--page-bg));
+  --blk-shade: color-mix(in oklab, var(--text) 70%, var(--primary));
+  --blk-panel: color-mix(in oklab, var(--blk-shade) 6%, var(--blk-card));
+  --blk-tile: color-mix(in oklab, var(--blk-shade) 11%, var(--blk-card));
+  --blk-hair: color-mix(in oklab, var(--text) 14%, transparent);
+
+  /* Gold is the theme colour. */
   --blk-gold: var(--primary);
-  --blk-gold-ink: color-mix(in oklch, var(--primary-strong) 85%, var(--text));
+  --blk-gold-ink: color-mix(in oklab, var(--primary-strong) 85%, var(--text));
+  --blk-neutral-ink: color-mix(in oklab, var(--text) 60%, var(--text-muted));
+  /* Quiet monospace on a warm panel, as distinct from comments on the neutral code ground. */
+  --blk-mono-muted: color-mix(in oklab, var(--text-muted) 86%, var(--text));
+
+  --blk-teal-tint: color-mix(in oklab, var(--blk-teal) var(--blk-mix), var(--blk-card));
+  --blk-terracotta-tint: color-mix(in oklab, var(--blk-terracotta) var(--blk-mix), var(--blk-card));
+  --blk-lavender-tint: color-mix(in oklab, var(--blk-lavender) var(--blk-mix), var(--blk-card));
+  --blk-ochre-tint: color-mix(in oklab, var(--blk-ochre) var(--blk-mix), var(--blk-card));
+  --blk-slate-tint: color-mix(in oklab, var(--blk-slate) var(--blk-mix), var(--blk-card));
+  --blk-neutral-tint: color-mix(in oklab, var(--blk-neutral) 25%, var(--blk-card));
+  --blk-red-tint: color-mix(in oklab, var(--blk-red) var(--blk-mix-state), var(--blk-card));
+  --blk-green-tint: color-mix(in oklab, var(--blk-green) var(--blk-mix-state), var(--blk-card));
+  --blk-blue-tint: color-mix(in oklab, var(--blk-blue) var(--blk-mix-state), var(--blk-card));
+  --blk-gold-tint: color-mix(in oklab, var(--blk-gold) 26%, var(--blk-card));
+
+  /* Stronger, for a name pill or the pressed half of a switch. The text on one is --text. */
+  --blk-teal-pill: color-mix(in oklab, var(--blk-teal) var(--blk-mix-pill), var(--blk-card));
+  --blk-terracotta-pill: color-mix(in oklab, var(--blk-terracotta) var(--blk-mix-pill), var(--blk-card));
+  --blk-lavender-pill: color-mix(in oklab, var(--blk-lavender) var(--blk-mix-pill), var(--blk-card));
+  --blk-ochre-pill: color-mix(in oklab, var(--blk-ochre) var(--blk-mix-pill), var(--blk-card));
+  --blk-slate-pill: color-mix(in oklab, var(--blk-slate) var(--blk-mix-pill), var(--blk-card));
+  --blk-neutral-pill: color-mix(in oklab, var(--blk-neutral) 40%, var(--blk-card));
+  --blk-red-pill: color-mix(in oklab, var(--blk-red) var(--blk-mix-pill), var(--blk-card));
+  --blk-green-pill: color-mix(in oklab, var(--blk-green) var(--blk-mix-pill), var(--blk-card));
+  --blk-blue-pill: color-mix(in oklab, var(--blk-blue) var(--blk-mix-pill), var(--blk-card));
+  --blk-gold-pill: color-mix(in oklab, var(--blk-gold) 45%, var(--blk-card));
 }
+
+/*
+ * One attribute gives an element, and what is in it, the four colours of a hue: --c for a line,
+ * --ink for text, --tint for a soft fill, --pill for a strong one. data-color is a colour the author
+ * wrote (a state), data-hue one a block chose (an identity).
+ */
+:is(.blk, pwn-memory, .diagram) [data-color='red'] { --c: var(--blk-red); --ink: var(--blk-red-ink); --tint: var(--blk-red-tint); --pill: var(--blk-red-pill); }
+:is(.blk, pwn-memory, .diagram) [data-color='green'] { --c: var(--blk-green); --ink: var(--blk-green-ink); --tint: var(--blk-green-tint); --pill: var(--blk-green-pill); }
+:is(.blk, pwn-memory, .diagram) [data-color='blue'] { --c: var(--blk-blue); --ink: var(--blk-blue-ink); --tint: var(--blk-blue-tint); --pill: var(--blk-blue-pill); }
+:is(.blk, pwn-memory, .diagram) [data-color='gold'] { --c: var(--blk-gold); --ink: var(--blk-gold-ink); --tint: var(--blk-gold-tint); --pill: var(--blk-gold-pill); }
+:is(.blk, pwn-memory, .diagram) [data-color='dim'] { --c: var(--text-muted); --ink: var(--text-muted); --tint: transparent; --pill: transparent; }
+:is(.blk, pwn-memory, .diagram) [data-hue='teal'] { --c: var(--blk-teal); --ink: var(--blk-teal-ink); --tint: var(--blk-teal-tint); --pill: var(--blk-teal-pill); }
+:is(.blk, pwn-memory, .diagram) [data-hue='terracotta'] { --c: var(--blk-terracotta); --ink: var(--blk-terracotta-ink); --tint: var(--blk-terracotta-tint); --pill: var(--blk-terracotta-pill); }
+:is(.blk, pwn-memory, .diagram) [data-hue='lavender'] { --c: var(--blk-lavender); --ink: var(--blk-lavender-ink); --tint: var(--blk-lavender-tint); --pill: var(--blk-lavender-pill); }
+:is(.blk, pwn-memory, .diagram) [data-hue='ochre'] { --c: var(--blk-ochre); --ink: var(--blk-ochre-ink); --tint: var(--blk-ochre-tint); --pill: var(--blk-ochre-pill); }
+:is(.blk, pwn-memory, .diagram) [data-hue='slate'] { --c: var(--blk-slate); --ink: var(--blk-slate-ink); --tint: var(--blk-slate-tint); --pill: var(--blk-slate-pill); }
+:is(.blk, pwn-memory, .diagram) [data-hue='neutral'] { --c: var(--blk-neutral); --ink: var(--blk-neutral-ink); --tint: var(--blk-neutral-tint); --pill: var(--blk-neutral-pill); }
 
 .blk {
   container-type: inline-size;
   margin-block: 1.5rem;
   overflow: hidden;
   border: 1px solid var(--card-border);
-  border-radius: 0.875rem;
-  background: color-mix(in oklch, var(--card-bg) 50%, var(--page-bg));
-  font-size: 0.9375rem;
+  border-radius: var(--blk-r-card);
+  background: var(--blk-card);
+  font-size: var(--blk-fs-body);
   line-height: 1.5;
   color: var(--text);
 }
-.blk [data-color='red'] { --c: var(--blk-red); --ink: var(--blk-red-ink); }
-.blk [data-color='green'] { --c: var(--blk-green); --ink: var(--blk-green-ink); }
-.blk [data-color='blue'] { --c: var(--blk-blue); --ink: var(--blk-blue-ink); }
-.blk [data-color='gold'] { --c: var(--blk-gold); --ink: var(--blk-gold-ink); }
-.blk [data-color='dim'] { --c: var(--text-muted); --ink: var(--text-muted); }
 
 /* `code` written in a note or title. Zero specificity, and only for code without a class of its own. */
 :where(.blk) code:where(:not([class], pre > code)) {
-  border-radius: 0.375rem;
+  border-radius: var(--blk-r-cell);
   background: var(--primary-soft);
   padding: 0.1rem 0.375rem;
-  font: 500 0.85em var(--font-mono);
-  color: var(--primary-strong);
+  font: 500 max(0.85em, var(--blk-fs-small)) var(--font-mono);
+  color: var(--blk-gold-ink);
 }
 :where(.blk) a:where(:not([class])) {
   color: var(--primary-strong);
@@ -62,27 +176,23 @@
   text-decoration: underline;
 }
 
-/* Title bar, with a small "live" light. Actions wrap under the title when a phone has no room for both. */
+/*
+ * Title bar: the title, then at most one quiet fact, one view switch and one primary action. It has
+ * no ground or rule of its own. On one line while the card has room; on a phone what does not fit
+ * goes under the title.
+ */
 .blk-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem 0.625rem;
-  border-bottom: 1px solid var(--card-border);
-  background: color-mix(in oklch, var(--card-bg) 85%, var(--page-bg));
-  padding: 0.5rem 1rem;
-}
-.blk-bar::before {
-  flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 0 0 0.5rem var(--primary);
-  content: '';
+  gap: var(--blk-s1) var(--blk-s3);
+  /* As tall as a button with or without one, so the titles of all cards sit at one height. */
+  min-height: calc(var(--blk-s3) + var(--blk-h));
+  padding: var(--blk-s3) var(--blk-pad) 0;
 }
 .blk-title {
   min-width: 0;
+  font-size: var(--blk-fs-body);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -91,24 +201,36 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.375rem;
+  gap: var(--blk-s2);
   margin-inline-start: auto;
-  font: 500 0.8125rem var(--font-mono);
+  font: 500 var(--blk-fs-small) var(--font-mono);
   color: var(--text-muted);
 }
+/* Or it would take a line of its own under a title that fills the first. */
 .blk-actions:empty {
   display: none;
 }
+@container (min-width: 34rem) {
+  .blk-bar {
+    flex-wrap: nowrap;
+  }
+  /* A long title wraps in its own room before it pushes the actions about. */
+  .blk-title {
+    flex-shrink: 1000;
+    min-width: 8rem;
+  }
+}
 
+/* A button: soft, for whatever is not the one thing to press. */
 .blk-btn {
   flex: none;
-  min-width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding-inline: 0.625rem;
-  font: 600 0.8125rem var(--font-sans);
+  min-width: var(--blk-h);
+  height: var(--blk-h);
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-cell);
+  background: var(--blk-tile);
+  padding-inline: var(--blk-s3);
+  font: 600 var(--blk-fs-small) var(--font-sans);
   white-space: nowrap;
   color: var(--text);
   cursor: pointer;
@@ -118,33 +240,321 @@
     color 0.2s;
 }
 .blk-btn:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border-color: var(--blk-ring);
+  background: var(--blk-gold-tint);
 }
 .blk-btn:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--blk-ring);
   outline-offset: 2px;
 }
 .blk-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
+/* The one action of a card. */
+.blk-btn-primary {
+  border-color: color-mix(in oklab, var(--blk-ring) 65%, transparent);
+  background: var(--blk-gold-tint);
+  color: var(--blk-gold-ink);
+}
+.blk-btn-primary:hover:not(:disabled) {
+  background: var(--blk-gold-pill);
+  color: var(--text);
+}
+/* Sending an answer, and nothing else. Black, as on the site's own buttons: white does not read on the theme colour. */
+.blk-btn-solid {
+  border-color: transparent;
+  background: var(--primary);
+  color: #000;
+}
+.blk-btn-solid:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--primary) 85%, #fff);
+}
+/* A step back or aside: words, underlined because nothing else says they can be pressed. */
+.blk-btn-text {
+  min-width: 0;
+  border-color: transparent;
+  background: none;
+  padding-inline: var(--blk-s1);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 0.3em;
+  color: var(--text-muted);
+}
+.blk-btn-text:hover:not(:disabled) {
+  border-color: transparent;
+  background: none;
+  text-decoration-color: currentColor;
+  color: var(--text);
+}
+/* A button with nothing to undo yet is not shown, and keeps its room so nothing moves when it is. */
+.blk-btn-undo:disabled {
+  visibility: hidden;
+}
 /* Set by src/scripts/reader.ts for a moment after a [data-copy] button has copied. */
 [data-copy][data-copied] {
   border-color: var(--blk-green);
   color: var(--blk-green-ink);
 }
+
+/* The same thing seen another way: a group of buttons, one of them [aria-pressed='true']. */
+.blk-seg {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-cell);
+  background: var(--blk-panel);
+  scrollbar-width: none;
+}
+.blk-seg > button {
+  flex: none;
+  height: calc(var(--blk-h) - 2px);
+  border-radius: calc(var(--blk-r-cell) - 1px);
+  padding-inline: var(--blk-s3);
+  font: 600 var(--blk-fs-small) var(--font-sans);
+  white-space: nowrap;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.blk-seg > button:hover {
+  color: var(--text);
+}
+.blk-seg > button[aria-pressed='true'] {
+  background: var(--blk-gold-pill);
+  color: var(--text);
+}
+.blk-seg > button:focus-visible {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: -2px;
+}
+
 /* A box that scrolls sideways takes focus, so the arrow keys can scroll it (scrollable() in src/lib/blocks/shared.ts). */
 :is(.blk [role='group'][tabindex], .blk-error > pre):focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--blk-ring);
   outline-offset: -2px;
+}
+/*
+ * It also fades out at an edge that has more behind it, so a phone, which shows no scrollbar, does
+ * not make a cut line look like the whole of it. The mask fades the whole box: a box with a ground
+ * of its own wants the class on something inside it.
+ * .blk-scroll knows by itself how far it is scrolled; a script may say so instead, with
+ * data-more-start and data-more-end. A command of a challenge fades too, without the class.
+ */
+@property --blk-cut-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --blk-cut-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.blk-scroll,
+.ch-command code,
+[data-more-start],
+[data-more-end] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--blk-cut-start), #000 calc(100% - var(--blk-cut-end)), transparent);
+}
+.blk-scroll {
+  overflow-x: auto;
+}
+[data-more-start] {
+  --blk-cut-start: 2rem;
+}
+[data-more-end] {
+  --blk-cut-end: 2rem;
+}
+@supports (animation-timeline: scroll()) {
+  .blk-scroll,
+  .ch-command code {
+    /* Any time but none: the scroll position drives it, and the build writes a missing one as 0s, which is the end at once. */
+    animation: blk-cut-start 1ms linear both, blk-cut-end 1ms linear both;
+    /* A box with nothing to scroll has no timeline, so neither animation runs and nothing fades. */
+    animation-timeline: scroll(self inline);
+    animation-range: 0 2rem, calc(100% - 2rem) 100%;
+  }
+}
+@keyframes blk-cut-start {
+  from { --blk-cut-start: 0px; }
+  to { --blk-cut-start: 2rem; }
+}
+@keyframes blk-cut-end {
+  from { --blk-cut-end: 2rem; }
+  to { --blk-cut-end: 0px; }
+}
+
+/* What folds: one chevron at the start of the row. Also on a <details> written in an article. */
+.blk-fold > summary,
+.prose-pwn details:not(.ec-section, .callout, .not-prose *) > summary {
+  --fold-y: 0px;
+  position: relative;
+  padding-block: var(--fold-y);
+  padding-inline-start: 1.375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.blk-fold > summary {
+  /* As tall as a control, around one line of text. */
+  --fold-y: calc((var(--blk-h) - 1lh) / 2);
+}
+.blk-fold > summary::before,
+.prose-pwn details:not(.ec-section, .callout, .not-prose *) > summary::before {
+  position: absolute;
+  inset-block-start: calc(var(--fold-y) + 0.5lh - 0.25rem);
+  inset-inline-start: 0.25rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: solid var(--text-muted);
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+  transition: rotate 0.2s;
+  content: '';
+}
+.blk-fold[open] > summary::before,
+.prose-pwn details[open]:not(.ec-section, .callout, .not-prose *) > summary::before {
+  rotate: 45deg;
+}
+:is(.blk-fold, .prose-pwn details:not(.ec-section, .callout, .not-prose *)) > summary:focus-visible {
+  border-radius: var(--blk-r-cell);
+  outline: 2px solid var(--blk-ring);
+  outline-offset: 2px;
+}
+
+/* The name of a chunk, a region or a register, beside what it names: data-hue or data-color says whose. */
+.blk-pill {
+  display: inline-block;
+  border-radius: var(--blk-r-cell);
+  background: var(--pill, var(--blk-neutral-pill));
+  padding: 0.125rem var(--blk-s2);
+  font: 700 var(--blk-fs-small)/1.5 var(--font-mono);
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* A part of a card on a ground of its own. */
+.blk-panel {
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-panel);
+  padding: var(--blk-s3) var(--blk-s4);
+}
+
+/* A linked listing keeps its code ground but the card is its frame. `.frame` three times to outrank Expressive Code's own rules. */
+.blk-code .expressive-code.expressive-code {
+  margin: 0;
+}
+.blk-code .expressive-code > .frame.frame.frame .header::before,
+.blk-code .expressive-code > .frame.frame.frame :is(.header, pre) {
+  border: 0;
+}
+/*
+ * The states of a cell, whatever block it is in: the ground of its hue, a tick on what this step
+ * wrote, a ring on what is selected.
+ */
+.blk-cell {
+  background: var(--tint, var(--blk-tile));
+}
+.blk-cell[data-changed] {
+  box-shadow: inset 3px 0 0 var(--c, var(--blk-ring));
+  font-weight: 700;
+}
+.blk-cell[data-selected] {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: -2px;
+}
+.blk-cell[data-color='dim'] {
+  /* Faded once, not twice. */
+  --ink: var(--text);
+  opacity: var(--blk-dim);
+}
+
+/*
+ * The inspector: the one cell a reader has picked, explained. Beside the drawing in a card of 45rem
+ * or more, under it otherwise. Its name, its value, the bytes of it, then quiet facts.
+ */
+.blk-insp {
+  display: grid;
+  align-content: start;
+  gap: var(--blk-s4);
+  min-width: 0;
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-panel);
+  padding: var(--blk-s4);
+  font-size: var(--blk-fs-small);
+}
+.blk-insp > * {
+  min-width: 0;
+  margin: 0;
+}
+.blk-insp-name {
+  font-size: var(--blk-fs-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.blk-insp-name::after {
+  display: block;
+  width: 2rem;
+  height: 2px;
+  margin-top: var(--blk-s1);
+  border-radius: var(--blk-r-pill);
+  background: var(--blk-ring);
+  content: '';
+}
+.blk-insp-value {
+  font: 700 var(--blk-fs-hero)/1.2 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* Set apart by a line from what is above it. */
+.blk-insp-part {
+  border-top: 1px solid var(--blk-hair);
+  padding-top: var(--blk-s4);
+}
+/* Eight bytes in a row, which shrink with the panel. */
+.blk-bytes {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 2.25rem));
+  gap: var(--blk-s1);
+}
+.blk-byte {
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-cell);
+  background: var(--tint, transparent);
+  text-align: center;
+  font: 500 var(--blk-fs-small)/1.75rem var(--font-mono);
+}
+.blk-byte[data-changed] {
+  border-color: var(--blk-ring);
+  font-weight: 700;
+}
+/* <dl> of short facts. A code value in a <dd> takes .blk-mono. */
+.blk-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--blk-s1) var(--blk-s3);
+}
+.blk-facts > dt {
+  color: var(--text-muted);
+}
+.blk-facts > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.blk-mono {
+  font-family: var(--font-mono);
 }
 
 /* A block whose text could not be read: the reason, then what the author wrote. */
 .blk-error {
   margin-block: 1.5rem;
   border: 1px solid color-mix(in oklch, var(--blk-red) 50%, transparent);
-  border-radius: 0.875rem;
+  border-radius: var(--blk-r-card);
   background: color-mix(in oklch, var(--blk-red) 12%, transparent);
   padding: 0.625rem 1rem;
   font-size: 0.875rem;
@@ -182,18 +592,33 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .blk-btn { transition: none; }
+  .blk-btn,
+  .blk-seg > button,
+  .blk-fold > summary::before,
+  .prose-pwn details:not(.ec-section, .callout, .not-prose *) > summary::before { transition: none; }
 }
-/* Buttons that only a script can make work: copying, pouring bytes into a diagram, running a map again, undoing flipped bits. */
+/* Buttons that only a script can make work: copying, pouring bytes into a diagram, running a map again, undoing flipped bits, zooming a graph or turning it into code. */
 @media (scripting: none) {
-  .blk :is([data-copy], [data-fill], [data-vm-roll], [data-vm-reset], [data-bt-reset]) {
+  .blk :is([data-copy], [data-fill], [data-vm-roll], [data-vm-reset], [data-bt-reset], [data-gr-zoom], [data-gr-face]) {
+    display: none;
+  }
+  .blk-seg {
     display: none;
   }
 }
 /* On paper: no buttons, a card is not cut in two where it fits on a page, and nothing is left behind a scrollbar. */
 @media print {
-  .blk-btn {
+  .blk-btn,
+  .blk-seg {
     display: none;
+  }
+  .blk-scroll {
+    overflow: visible;
+  }
+  .blk-scroll,
+  .ch-command code {
+    animation: none;
+    mask-image: none;
   }
   .blk,
   .blk-error {
@@ -205,9 +630,15 @@
     white-space: pre-wrap;
   }
 }
-/* Narrow cards (phones, the editor's preview). */
+/* Narrow cards (phones, the editor's preview). On what is in the card: a container cannot ask about itself. */
 @container (max-width: 34rem) {
-  .blk-bar {
-    padding-inline: 0.75rem;
+  :is(.blk, pwn-memory) > * {
+    --blk-pad: 0.75rem;
+  }
+  .blk-insp {
+    padding: var(--blk-s3);
+  }
+  .blk-insp-value {
+    font-size: var(--blk-fs-lead);
   }
 }

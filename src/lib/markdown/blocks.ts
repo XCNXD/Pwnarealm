@@ -8,7 +8,9 @@ import { render as vmmap } from '../blocks/vmmap.ts';
 import { render as tree } from '../blocks/tree.ts';
 import { render as challenge } from '../blocks/challenge.ts';
 import { render as quiz } from '../blocks/quiz.ts';
-import { render as bits } from '../blocks/bits.ts';
+import { namesOf, render as bits } from '../blocks/bits.ts';
+import { render as graph } from '../blocks/graph.ts';
+import { render as heap } from '../blocks/heap.ts';
 import { diagram } from '../blocks/diagram.ts';
 
 /**
@@ -38,6 +40,8 @@ const BLOCKS: Record<string, (source: string, meta: Meta, page: Page) => Hast> =
   challenge,
   quiz,
   bits,
+  graph,
+  heap,
   stack: diagram('stack'),
   flow: diagram('flow'),
   chain: diagram('chain'),
@@ -72,25 +76,45 @@ function draw<T>(name: string, source: string, build: () => T): T | Hast {
   }
 }
 
-/** A plugin per document: `page` is how a block learns what the blocks before it have taken. */
+/** The language of a fence and its text, which ends with the newline before the closing ``` that is not part of it. */
+function fenceOf(pre: Hast) {
+  const [code] = pre.children ?? [];
+  if (code?.tagName !== 'code') return undefined;
+  return { code, lang: String(code.data?.lang ?? '').toLowerCase(), source: (code.children?.[0]?.value ?? '').replace(/\n$/, '') };
+}
+
+/** Languages whose fence is drawn as a ```graph block when `graph` follows the language: ```asm graph. */
+const ASSEMBLY = ['asm', 'x86asm', 'assembly', 'nasm'];
+
+/** A plugin per document: `page` is how a block learns what the other blocks of the page have taken. */
 export const blocks = () => {
-  const page: Page = { exercises: new Set() };
+  const page: Page = { exercises: new Set(), bits: new Map() };
   return defineHastPlugin({
     name: 'pwnarealm-blocks',
+    before(root) {
+      const walk = (parent: Hast) => {
+        for (const child of parent.children ?? []) {
+          const fence = child.tagName === 'pre' ? fenceOf(child) : undefined;
+          const named = fence?.lang === 'bits' ? namesOf(fence.source) : undefined;
+          if (named) page.bits.set(named.id, named.names);
+          else if (!fence) walk(child);
+        }
+      };
+      walk(root as unknown as Hast);
+    },
     element: {
       filter: ['pre'],
       visit(node) {
         const pre = node as Hast;
-        const [code] = pre.children ?? [];
-        if (code?.tagName !== 'code') return;
-        const lang = String(code.data?.lang ?? '').toLowerCase();
+        const fence = fenceOf(pre);
+        if (!fence) return;
+        const { code, source } = fence;
         // The meta without the tab is for whoever renders the fence.
         const { value: tab, meta } = takeOption(String(code.data?.meta ?? ''), 'tab');
+        const lang = ASSEMBLY.includes(fence.lang) && parseMeta(meta).flags.has('graph') ? 'graph' : fence.lang;
         const render = own(BLOCKS, lang);
         if (!render && tab === undefined) return;
 
-        // The fence's text ends with the newline before the closing ```, which is not part of it.
-        const source = (code.children?.[0]?.value ?? '').replace(/\n$/, '');
         const block = render
           ? draw(lang, source, () => render(source, parseMeta(meta), page))
           : // Ordinary code: Expressive Code reads the meta from here, now without the tab.

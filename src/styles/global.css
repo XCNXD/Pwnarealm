@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
+@plugin '../lib/markdown/code-theme.ts';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/noto-sans-thai';
 @import '@fontsource-variable/jetbrains-mono';
@@ -13,6 +14,8 @@
 @import './blocks/tree.css';
 @import './blocks/practice.css';
 @import './blocks/bits.css';
+@import './blocks/graph.css';
+@import './blocks/heap.css';
 @import './blocks/memory.css';
 @import './blocks/diagram.css';
 
@@ -58,7 +61,8 @@
 /* `inline` so utilities read the live tokens, which the lesson page re-scopes on <body data-reader>. */
 @theme inline {
   --font-sans: 'Inter Variable', 'Noto Sans Thai Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* With the Thai face, or a comment in Thai falls back to whatever the system has. */
+  --font-mono: 'JetBrains Mono Variable', 'Noto Sans Thai Variable', ui-monospace, monospace;
   --color-primary: var(--primary);
   --color-primary-strong: var(--primary-strong);
   --color-primary-soft: var(--primary-soft);
@@ -141,6 +145,16 @@
   --tw-prose-invert-captions: var(--text-muted);
   line-height: 1.85;
 }
+/* In the full column of a desktop page the text is as large as the column asks for: as many letters to a line as before, in the width the blocks have. Headings are set in em and grow with it. */
+@media (min-width: 64rem) {
+  .prose-pwn {
+    font-size: 1.125rem;
+    line-height: 1.8;
+  }
+  .prose-pwn .expressive-code pre > code {
+    font-size: 0.9375rem;
+  }
+}
 /* The page title is the real h1, so a `#` in an article is a section: one step above `##`, not a second title. */
 .prose-pwn h1 {
   @apply border-b-2 border-line pb-2;
@@ -162,7 +176,9 @@
 }
 /* The rules below stop at `not-prose`: a teaching block (.blk) or diagram styles its own code, tables and <details>. */
 .prose-pwn :not(pre) > code:not(.not-prose *) {
-  @apply rounded-md bg-primary-soft px-1.5 py-0.5 font-mono text-[0.85em] font-medium text-primary-strong;
+  @apply rounded-md bg-primary-soft px-1.5 py-0.5 font-mono font-medium;
+  font-size: max(0.85em, var(--blk-fs-small));
+  color: var(--blk-gold-ink);
 }
 .prose-pwn :not(pre) > code::before,
 .prose-pwn :not(pre) > code::after {
@@ -181,17 +197,32 @@
 .prose-pwn .expressive-code {
   margin-block: 1.5rem;
 }
-/* <details> written in an article keeps its marker; the reset below is for the site's own chevron toggles. */
+/* A code block (its colours: src/lib/markdown/code-theme.ts). One ground under the file name and the code, so no seam shows between them. */
+.prose-pwn .expressive-code .frame {
+  background: var(--code-background);
+}
+/* The file name reads as code, and the copy button sits beside it instead of over the first line. */
+.prose-pwn .expressive-code .frame.has-title:not(.is-terminal) {
+  --button-spacing: 0.125rem;
+}
+.prose-pwn .expressive-code .frame.has-title:not(.is-terminal) .title {
+  padding-top: 0.5rem;
+  font: 500 0.9rem/1.65 var(--font-mono);
+}
+.prose-pwn .expressive-code .frame.has-title:not(.is-terminal) pre > code {
+  padding-top: 0.5rem;
+}
+/* A marked line is a band of the accent. The bar at its edge stays for added and removed lines, and carries the text of a label. */
+.prose-pwn .expressive-code .ec-line.mark:not(.tm-label) .code {
+  --ecLineBrdCol: transparent;
+}
+/* Expressive Code's highlighted gutter selector also expects a highlighted ancestor of the frame. */
+.prose-pwn .expressive-code .ec-line:is(.highlight, .mv-line-on) .ln {
+  color: var(--syntax-text);
+}
+/* <details> written in an article. Its chevron is the one the blocks use (blocks/base.css). */
 .prose-pwn details:not(.ec-section, .callout, .not-prose *) {
   margin-block: 1.25rem;
-}
-.prose-pwn details:not(.ec-section, .callout, .not-prose *) > summary {
-  list-style: revert;
-  cursor: pointer;
-  font-weight: 600;
-}
-.prose-pwn details:not(.ec-section, .callout, .not-prose *) > summary::-webkit-details-marker {
-  display: revert;
 }
 .prose-pwn .task-list-item {
   list-style: none;
@@ -245,7 +276,7 @@
 }
 @media (min-width: 64rem) {
   .book-shell {
-    grid-template-columns: 13.5rem minmax(0, 46rem);
+    grid-template-columns: 13.5rem minmax(0, 56rem);
     gap: 2rem;
   }
   .book-lessons {
@@ -257,7 +288,7 @@
 }
 @media (min-width: 80rem) {
   .book-shell.has-toc {
-    grid-template-columns: 13.5rem minmax(0, 46rem) 11.5rem;
+    grid-template-columns: 13.5rem minmax(0, 56rem) 11.5rem;
     gap: 2.5rem;
   }
   .book-toc {

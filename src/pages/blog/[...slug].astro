@@ -30,6 +30,7 @@ const hasToc = toc.length >= 2;
   title={post.data.title}
   description={summary.description}
   image={summary.image}
+  wide
   article={{
     type: 'BlogPosting',
     published: post.data.date,
@@ -39,13 +40,13 @@ const hasToc = toc.length >= 2;
     trail: [{ name: 'Blog', href: '/blog/' }],
   }}
 >
-  <div class:list={['grid gap-4 print:block', hasToc ? 'xl:grid-cols-[1fr_15rem]' : 'mx-auto max-w-4xl']}>
+  <div class:list={['grid gap-4 print:block', hasToc ? 'xl:grid-cols-[1fr_15rem]' : 'mx-auto max-w-[61rem]']}>
     <div class="min-w-0">
       <!-- On paper the card is only a frame around many pages, and a clipped box may print its first page alone. -->
       <article class="card rise overflow-hidden print:overflow-visible print:border-0 print:shadow-none">
         {post.data.cover && <img src={post.data.cover} alt="" class="max-h-96 w-full object-cover" />}
         <div class="p-6 sm:p-10">
-          <h1 class="mb-4 text-3xl leading-tight font-extrabold sm:text-4xl">{post.data.title}</h1>
+          <h1 class="mb-4 text-3xl leading-tight font-extrabold sm:text-4xl lg:text-[2.75rem]">{post.data.title}</h1>
           <PostMeta post={post} detailed />
           <div class="my-6 border-t border-dashed border-line"></div>
           <div class="prose-pwn" data-pagefind-body data-pagefind-filter="ประเภท:Blog">

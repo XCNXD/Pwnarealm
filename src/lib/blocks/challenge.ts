@@ -1,6 +1,6 @@
 import { badges, parseChecksec } from './checksec.ts';
-import { controls, output, sha256, solvedBadge } from './quiz.ts';
-import { BlockError, card, claimExercise, copyButton, h, inline, scrollable, type Hast, type Meta, type Page } from './shared.ts';
+import { controls, sha256 } from './quiz.ts';
+import { BlockError, card, claimExercise, h, inline, scrollable, type Hast, type Meta, type Page } from './shared.ts';
 
 /**
  * A task for the reader, with what they need to start and a flag to hand in:
@@ -108,8 +108,21 @@ function download({ line, value }: Field) {
   return h('a', { className: ['ch-file'], href: value, ...how }, name);
 }
 
-const row = (label: string, content: Hast) =>
-  h('div', { className: ['ch-row'] }, h('span', { className: ['ch-label'] }, label), content);
+function command(label: string, value: string) {
+  const copy = `คัดลอกคำสั่ง${label}`;
+  // Prefer wrapping between arguments to splitting a flag at a hyphen or a path at a slash.
+  const parts = value.split(/(\s+)/).map((part) => /[-/]/.test(part) ? h('span', {}, part) : part);
+  return h(
+    'div',
+    { className: ['ch-command'] },
+    h('code', scrollable(label), parts),
+    h(
+      'button',
+      { type: 'button', className: ['blk-btn'], dataCopy: value, ariaLabel: copy, title: copy },
+      h('span', { ariaHidden: 'true' }),
+    ),
+  );
+}
 
 export function render(source: string, meta: Meta, page: Page): Hast {
   refusePlainFlag(source);
@@ -125,9 +138,7 @@ export function render(source: string, meta: Meta, page: Page): Hast {
   const goal = once.get('goal');
   const checksec = once.get('checksec');
   const commands = (['build', 'run'] as const).flatMap((key) =>
-    repeated[key].map(({ value }) =>
-      row(COMMANDS[key], h('div', { className: ['ch-command'] }, h('code', scrollable(COMMANDS[key]), value), copyButton(value, 'คัดลอก'))),
-    ),
+    repeated[key].map(({ value }) => command(COMMANDS[key], value)),
   );
   if (id) claimExercise(page, id.value, id.line, `id ${id.value} ซ้ำกับโจทย์หรือคำถามอื่นในหน้านี้ ตั้ง id ใหม่`);
   // Not the id alone, which is the author's word and may equal the slug of a heading.
@@ -136,23 +147,28 @@ export function render(source: string, meta: Meta, page: Page): Hast {
   return card(
     {
       kind: 'challenge',
-      title: [h('span', { className: ['ch-kind'] }, 'โจทย์'), title],
-      actions: [rank && level(rank), hash && solvedBadge()],
+      title: h('span', { className: ['ch-kind'] }, 'โจทย์'),
+      actions: [rank && level(rank)],
       props: anchor ? { id: anchor } : undefined,
     },
     h(
       'div',
       { className: ['pr-body'] },
-      goal && row('เป้าหมาย', h('p', {}, inline(goal.value))),
-      repeated.file.length > 0 && row('ไฟล์', h('div', { className: ['ch-files'] }, repeated.file.map(download))),
-      commands,
-      checksec && row('การป้องกัน', badges(parseChecksec(checksec.value, checksec.line))),
+      h(
+        'div',
+        { className: ['ch-task'] },
+        h('p', { className: ['ch-title'] }, inline(title)),
+        goal && h('p', { className: ['ch-goal'] }, inline(goal.value)),
+      ),
+      (repeated.file.length > 0 || commands.length > 0) &&
+        h('div', { className: ['ch-resources', 'blk-panel'] }, repeated.file.map(download), commands),
+      checksec && badges(parseChecksec(checksec.value, checksec.line)),
       repeated.hint.length > 0 &&
         h(
           'div',
           { className: ['ch-hints'] },
           repeated.hint.map(({ value }, i) =>
-            h('details', { className: ['ch-hint'] }, h('summary', {}, `คำใบ้ ${i + 1}`), h('p', {}, inline(value))),
+            h('details', { className: ['ch-hint', 'blk-fold'] }, h('summary', {}, `คำใบ้ ${i + 1}`), h('p', {}, inline(value))),
           ),
         ),
       hash &&
@@ -164,7 +180,7 @@ export function render(source: string, meta: Meta, page: Page): Hast {
             'form',
             // method="dialog" for the reason quiz.ts gives: no script must not mean the flag in the address.
             { className: ['ch-flag'], method: 'dialog', dataFlag: hash },
-            h('label', { className: ['ch-label'], htmlFor: `${anchor}-flag` }, 'Flag'),
+            h('label', { className: ['ch-label', 'sr-only'], htmlFor: `${anchor}-flag` }, 'คำตอบ (flag)'),
             h('input', {
               className: ['pr-input'],
               id: `${anchor}-flag`,
@@ -176,7 +192,6 @@ export function render(source: string, meta: Meta, page: Page): Hast {
               placeholder: 'flag{...}',
             }),
             controls('ส่ง flag'),
-            output(),
           ),
         ),
     ),

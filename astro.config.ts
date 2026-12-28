@@ -20,6 +20,7 @@ import { blocks, checksecLine } from './src/lib/markdown/blocks.ts';
 import { headingAnchors } from './src/lib/markdown/headings.ts';
 import { accessible } from './src/lib/markdown/accessible.ts';
 import { dropBrokenCodeMeta } from './src/lib/markdown/code-meta.ts';
+import { codeStyle, warmTheme } from './src/lib/markdown/code-theme.ts';
 import adminEditor from './integrations/admin-editor.ts';
 
 /**
@@ -104,6 +105,7 @@ export default defineConfig({
       themes: ['github-dark-default', 'github-light-default'],
       themeCssSelector: (theme) => (theme.type === 'dark' ? '.dark' : ':root:not(.dark)'),
       useDarkModeMediaQuery: false,
+      customizeTheme: warmTheme,
       plugins: [pluginLineNumbers(), pluginCollapsibleSections(), dropBrokenCodeMeta],
       shiki: {
         // The old site used `x86asm`/`assembly` fences; map them to Shiki's asm grammar.
@@ -113,15 +115,7 @@ export default defineConfig({
         showLineNumbers: false,
         overridesByLang: { 'c,cpp,python,py,asm,x86asm,assembly,nasm,js,ts,rust': { showLineNumbers: true } },
       },
-      styleOverrides: {
-        borderRadius: '0.5rem',
-        codeFontSize: '0.875rem',
-        codeLineHeight: '1.65',
-        codeFontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
-        uiFontFamily: "'Inter Variable', 'Noto Sans Thai Variable', sans-serif",
-        // The themes' own gutter colour is about 3:1 on the light theme and 4.1:1 on the dark one.
-        lineNumbers: { foreground: 'var(--text-muted)' },
-      },
+      styleOverrides: codeStyle,
     }),
     react(),
     sitemap({

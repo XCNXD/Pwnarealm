@@ -1,70 +1,80 @@
 /* ---------------------------------------------------------------------------
- * ```gdb / ```console sessions (src/lib/blocks/session.ts).
+ * ```gdb / ```console sessions (src/lib/blocks/session.ts): a quiet transcript. A command and the
+ * panel of its output stand close together, and apart from the next command. Gold is left for what
+ * the author highlights.
  * ------------------------------------------------------------------------ */
 .ss-body {
-  /* The same inset as the title bar, which narrows with the card. */
-  --ss-pad: 1rem;
-  padding-block: 0.5rem;
+  padding: var(--blk-s4) var(--blk-pad) var(--blk-pad);
 }
-@container (max-width: 34rem) {
-  .ss-body {
-    --ss-pad: 0.75rem;
-  }
+.ss-body > * {
+  margin-block: var(--blk-s5) 0;
+}
+.ss-body > :first-child {
+  margin-top: 0;
+}
+/* What belongs together: a note and what it is about, commands that printed nothing, a command and its output. */
+.ss-note + *,
+.ss-cmd + .ss-cmd {
+  margin-top: var(--blk-s3);
+}
+.ss-cmd + .ss-panel {
+  margin-top: var(--blk-s2);
 }
 
 /* Notes from the author, in the reading font between the monospace. */
 .ss-note {
-  margin: 0.375rem var(--ss-pad);
-  border-inline-start: 2px solid var(--card-border);
-  padding-inline-start: 0.75rem;
-  font-size: 0.9375rem;
   line-height: 1.6;
-  color: var(--text);
 }
 
 /* A command: what the reader types. Long ones wrap instead of hiding behind a scrollbar. */
 .ss-cmd {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  margin-block: 0.125rem;
-  box-shadow: inset 2px 0 0 var(--primary);
-  background: color-mix(in oklch, var(--primary) 9%, transparent);
-  padding: 0.3rem var(--ss-pad);
-  font: 600 0.8125rem/1.6 var(--font-mono);
-  color: var(--text);
+  gap: var(--blk-s1);
+  font: 600 var(--blk-fs-body)/1.5rem var(--font-mono);
 }
 .ss-rows {
   flex: 1;
   min-width: 0;
 }
 .ss-row {
+  --hang: min(var(--at, 0) * 1ch, 20cqi);
+  padding-inline-start: var(--hang);
+  text-indent: calc(-1 * var(--hang));
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   tab-size: 8;
 }
+/* Moves to the next row as a whole, and breaks only when it is longer than one. */
+.ss-flag {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+}
 .ss-prompt {
   font-weight: 500;
-  color: var(--primary-strong);
+  color: var(--blk-mono-muted);
   /* Selecting a whole session must give commands that can be pasted. */
   user-select: none;
 }
-/* Smaller than a bar button, so a one-line command stays one line high. */
+/* As easy to hit as any button, in the height of one line of the command. */
 .ss-cmd .blk-btn {
-  height: 1.5rem;
-  margin-block: -0.1rem;
-  padding-inline: 0.5rem;
-  font-size: 0.75rem;
+  margin-block: calc((1.5rem - var(--blk-h)) / 2);
+  /* Its words, not its padding, end where the panel does. */
+  margin-inline-end: calc(-1 * var(--blk-s1));
+  user-select: none;
   opacity: 0;
   transition:
     opacity 0.15s,
-    background-color 0.2s,
-    border-color 0.2s,
     color 0.2s;
 }
 .ss-cmd:hover .blk-btn,
 .ss-cmd:focus-within .blk-btn {
   opacity: 1;
+}
+.ss-cmd .blk-btn[data-copied] {
+  border-color: transparent;
+  text-decoration: none;
 }
 /* Nothing hovers on a touch screen. */
 @media (hover: none) {
@@ -78,153 +88,187 @@
   }
 }
 
-/* Output. One grid column as wide as the longest line, so highlights reach the end while scrolling. */
+/* What came back: one panel for everything a command printed. */
+.ss-panel {
+  --ss-in: var(--blk-s4);
+  overflow: hidden;
+  padding: 0;
+  font: var(--blk-fs-small)/1.65 var(--font-mono);
+  color: var(--text);
+}
+/*
+ * One grid column as wide as the longest line that cannot wrap, so highlights reach the end while
+ * scrolling. A container, for a line that wraps to know how much of that column is in view.
+ */
 .ss-out {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(max-content, 1fr);
-  overflow-x: auto;
-  padding-block: 0.375rem;
-  font: 0.8125rem/1.55 var(--font-mono);
+  padding-block: var(--blk-s3);
   white-space: pre;
   tab-size: 8;
-  color: var(--text-muted);
+  scroll-padding-inline: 2rem;
+  scroll-snap-type: x mandatory;
 }
 .ss-line {
   /* An empty line still takes its row. */
-  min-height: 1.55em;
-  padding-inline: var(--ss-pad);
+  min-height: 1lh;
+  padding-inline: var(--ss-in);
 }
+/*
+ * Goes on in the next row at column --at. Where --width does not fit there, which the huge factor
+ * turns into a yes or no, at the second: the values of a dump then stand in a list under their address.
+ */
+.ss-wrap {
+  contain: inline-size;
+  --room: 100cqi - 2 * var(--ss-in) - (var(--at) + var(--width)) * 1ch;
+  --hang: clamp(2ch, var(--at) * 1ch + (var(--room)) * 10000, var(--at) * 1ch);
+  padding-inline: calc(var(--ss-in) + var(--hang)) max(var(--ss-in), 100% - 100cqi + var(--ss-in));
+  text-indent: calc(-1 * var(--hang));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The instruction the program stopped at. */
 .ss-now {
-  background: color-mix(in oklch, var(--primary) 13%, transparent);
+  background: var(--blk-tile);
   font-weight: 600;
   color: var(--text);
 }
+/* What the author points at. */
 .ss-hl {
-  box-shadow: inset 3px 0 0 var(--primary);
-  background: color-mix(in oklch, var(--primary) 20%, transparent);
+  background: var(--blk-gold-tint);
   color: var(--text);
+}
+.ss-row.ss-hl {
+  border-radius: var(--blk-r-cell);
+  box-shadow: 0 0 0 var(--blk-s1) var(--blk-gold-tint);
+}
+.ss-hl .ss-prompt {
+  color: var(--blk-gold-ink);
 }
 .ss-mark {
-  border-radius: 0.2rem;
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 60%, transparent);
-  background: color-mix(in oklch, var(--primary) 32%, transparent);
+  border-radius: 0.125rem;
+  box-shadow: 0 0 0 0.1875rem var(--blk-gold-pill);
+  background: var(--blk-gold-pill);
   color: var(--text);
+  box-decoration-break: clone;
 }
-.ss-mark > span {
+.ss-line .ss-mark > span {
   color: inherit;
 }
-
-/* pwndbg's palette, in the inks that stay readable on a card and on a highlighted line. */
-.ss-address[data-into='stack'] { color: var(--blk-gold-ink); }
-.ss-address[data-into='heap'] { color: var(--blk-blue-ink); }
-.ss-address[data-into='code'] { color: var(--blk-red-ink); }
-.ss-address[data-into='lib'] { color: var(--blk-violet-ink); }
-.ss-symbol {
-  color: var(--text);
+/*
+ * The highlight nearest to the start of its box, which opens scrolled to it when it is past the edge.
+ * For the first moment the end of the highlight is the one place the box may rest: for one already in
+ * view, where it stands. Then it is let go. inline-block, because plain text is no place to rest at.
+ */
+.ss-seek {
+  display: inline-block;
+  /* As high as the ground of the other highlights. */
+  line-height: 1.32;
+  animation: ss-seek 0.1s;
 }
+@keyframes ss-seek {
+  from,
+  to { scroll-snap-align: none end; }
+}
+
+/* Whose memory an address points into, in the hues of every block. */
+.ss-address[data-into='stack'] { color: var(--blk-ochre-ink); }
+.ss-address[data-into='heap'] { color: var(--blk-teal-ink); }
+.ss-address[data-into='code'] { color: var(--blk-terracotta-ink); }
+.ss-address[data-into='lib'] { color: var(--blk-lavender-ink); }
 .ss-string {
-  color: var(--blk-green-ink);
+  color: var(--syntax-string);
+}
+.ss-symbol {
+  font-weight: 600;
+  color: var(--syntax-name);
 }
 .ss-register {
-  font-weight: 700;
-  color: var(--text);
+  color: var(--syntax-number);
 }
+.ss-register,
 .ss-here {
-  color: var(--blk-gold-ink);
+  font-weight: 700;
 }
 
 /* pwndbg / gef context sections and the folded tail of a long listing. */
-.ss-sec > summary,
-.ss-more > summary {
-  cursor: pointer;
-  list-style: none;
-}
-.ss-sec > summary::-webkit-details-marker,
-.ss-more > summary::-webkit-details-marker {
-  display: none;
-}
-.ss-sec > summary::before,
-.ss-more > summary > span::before {
-  display: inline-block;
-  flex: none;
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-inline-end: 0.5rem;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  content: '';
-  transform: translateY(-0.15em) rotate(-45deg);
-  transition: transform 0.15s;
-}
-.ss-sec[open] > summary::before,
-.ss-more[open] > summary > span::before {
-  transform: translateY(-0.25em) rotate(45deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ss-sec > summary::before,
-  .ss-more > summary > span::before {
-    transition: none;
-  }
-}
-.ss-sec > summary:focus-visible,
-.ss-more > summary:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-}
-
-.ss-sec {
-  border-top: 1px solid var(--card-border);
-}
-.ss-sec:not(:has(+ .ss-sec)) {
-  border-bottom: 1px solid var(--card-border);
+.ss-sec + .ss-sec,
+.ss-out + .ss-sec {
+  border-top: 1px solid var(--blk-hair);
 }
 .ss-sec > summary {
   display: flex;
-  align-items: center;
-  background: color-mix(in oklch, var(--card-bg) 70%, var(--page-bg));
-  padding: 0.3rem var(--ss-pad);
-  font: 700 0.75rem/1.5 var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  margin-inline: calc(var(--ss-in) - var(--blk-s1));
   color: var(--text);
-}
-.ss-sec > summary:hover {
-  background: color-mix(in oklch, var(--primary) 10%, transparent);
 }
 .ss-sec-rest {
   overflow: hidden;
   min-width: 0;
   font-weight: 400;
-  letter-spacing: 0;
   text-overflow: ellipsis;
-  text-transform: none;
   white-space: pre;
   color: var(--text-muted);
 }
-
-.ss-more > summary {
-  padding-block: 0.2rem;
-  font: 600 0.8125rem/1.5 var(--font-sans);
-  white-space: nowrap;
-  color: var(--primary-strong);
+.ss-sec > .ss-out {
+  padding-top: 0;
 }
 /* The label stays in view while the listing is scrolled sideways. */
-.ss-more > summary > span {
+.ss-more > summary {
   position: sticky;
-  left: var(--ss-pad);
-  display: inline-block;
-  margin-inline: var(--ss-pad);
+  left: calc(var(--ss-in) - var(--blk-s1));
+  width: fit-content;
+  margin-inline-start: calc(var(--ss-in) - var(--blk-s1));
+  font-family: var(--font-sans);
+  color: var(--text);
 }
-.ss-more[open] > summary {
-  color: var(--text-muted);
+
+@container (max-width: 34rem) {
+  .ss-cmd {
+    font-size: var(--blk-fs-small);
+  }
+  /* Room for the command it stands beside. */
+  .ss-cmd .blk-btn {
+    font-size: var(--blk-fs-label);
+  }
+  .ss-panel {
+    --ss-in: var(--blk-s3);
+  }
+}
+
+/*
+ * A touch screen shows no scrollbar, and the shared fade is not seen where the edge falls between two
+ * columns. So a box with more to the side has a thumb of its own under its lines, which the scroll
+ * position moves. The first two animations are the shared fade (base.css).
+ */
+@media (hover: none) {
+  @supports (animation-timeline: scroll()) {
+    .ss-out {
+      background: linear-gradient(var(--blk-neutral), var(--blk-neutral)) no-repeat 0 100% / 0 0;
+      animation: blk-cut-start 1ms linear both, blk-cut-end 1ms linear both, ss-thumb 1ms linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 2rem, calc(100% - 2rem) 100%, 0% 100%;
+    }
+  }
+}
+@keyframes ss-thumb {
+  from { background-position: var(--ss-in) calc(100% - 0.25rem); background-size: 3rem 0.1875rem; }
+  to { background-position: calc(100% - var(--ss-in)) calc(100% - 0.25rem); background-size: 3rem 0.1875rem; }
 }
 
 /* On paper a line too long for the card wraps instead of scrolling. */
 @media print {
   .ss-out {
     grid-template-columns: minmax(0, 1fr);
+    animation: none;
     overflow: visible;
+  }
+  .ss-line {
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+  .ss-seek {
+    display: inline;
   }
 }

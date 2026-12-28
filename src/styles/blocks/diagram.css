@@ -1,70 +1,382 @@
-/* Still diagrams: ```stack, ```flow and ```chain fences (src/lib/blocks/diagram.ts) */
+/* ---------------------------------------------------------------------------
+ * Still diagrams: ```stack, ```flow and ```chain fences (src/lib/blocks/diagram.ts).
+ *
+ * A row is an address, then a band with the cell and its note. On a wide card the band is no box of
+ * its own: the three sit in the columns of one grid. On a narrow one it is, and holds the note.
+ * ------------------------------------------------------------------------ */
 .diagram {
-  --dg-line: color-mix(in oklch, var(--text) 30%, transparent);
-  @apply my-6;
+  /* The ground of `code`: a tile on the card, and on a tint a step back towards the card. */
+  --dg-code: var(--blk-tile);
+  --dg-code-in: color-mix(in oklab, var(--blk-card) 45%, transparent);
+  /* A line between two parts, or from a cell to its note. */
+  --dg-line: 2px;
+  print-color-adjust: exact;
 }
-.dg-scroll { overflow-x: auto; padding: 0.25rem 0; }
-.dg-stack, .dg-chain {
-  width: max-content;
-  margin-inline: auto;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  line-height: 1.5;
+.diagram > .blk-scroll {
+  border-radius: inherit;
+  padding: var(--blk-pad);
 }
-.dg-danger { --c: oklch(0.63 0.2 25); }
-.dg-accent { --c: var(--primary); }
-.dg-good { --c: oklch(0.68 0.15 150); }
-.dg-info { --c: var(--blk-blue); }
-/* A row is `display: contents`, which has no box of its own to fade. */
-.dg-row.dg-dim > *, .dg-node.dg-dim, .dg-label.dg-dim { opacity: 0.5; }
-.dg-cell {
-  border: 1px solid var(--c, var(--dg-line));
-  background: color-mix(in oklch, var(--c, transparent) 14%, var(--card-bg));
-  padding: 0.4rem 1rem;
-  text-align: center;
-  white-space: nowrap;
+.diagram > .blk-scroll:not(:last-child) {
+  padding-bottom: var(--blk-s2);
 }
-.diagram code { font-size: inherit; white-space: nowrap; }
-
-.dg-stack {
-  display: grid;
-  grid-template-columns: max-content minmax(13rem, max-content) max-content;
-  column-gap: 0.85rem;
-}
-.dg-row { display: contents; }
-.dg-row > .dg-cell { margin-top: -1px; }
-.dg-row[class*='dg-'] > .dg-cell { position: relative; }
-.dg-danger > .dg-cell, .dg-accent > .dg-cell, .dg-good > .dg-cell, .dg-info > .dg-cell { z-index: 1; }
-.dg-addr { align-self: center; text-align: right; color: var(--text-muted); white-space: nowrap; }
-.dg-note {
-  align-self: center;
-  font-family: var(--font-sans);
-  color: var(--c, var(--text-muted));
-  max-width: 24rem;
-}
-.dg-note code { white-space: normal; }
-.dg-note:not(:empty)::before { content: '← '; }
-.dg-gap > .dg-cell { color: var(--text-muted); border-style: dashed; padding-block: 0.1rem; }
-
-.dg-divider {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-block: 0.6rem;
-  font-size: 0.78rem;
+.diagram > figcaption {
+  padding: var(--blk-s1) var(--blk-pad) var(--blk-s4);
+  font-size: var(--blk-fs-small);
   color: var(--text-muted);
 }
-.dg-divider::before, .dg-divider::after { content: ''; flex: 1; border-top: 1px dashed var(--dg-line); }
-.dg-flow > .dg-row > .dg-cell { margin-top: 0; border-radius: 0.4rem; }
-.dg-down { text-align: center; color: var(--text-muted); line-height: 1.3; }
+.diagram code {
+  background: var(--dg-code);
+  padding: 0.05rem 0.3rem;
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+  color: inherit;
+  box-decoration-break: clone;
+}
+.dg-cell code {
+  --dg-code: var(--dg-code-in);
+  /* The spaces around it are as wide as a letter already. */
+  margin-inline: -0.15rem;
+}
+/* In the colour of its row, where the theme's own might not read. */
+.diagram a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  color: inherit;
+}
+.dg-rows,
+.dg-chain {
+  width: fit-content;
+  margin-inline: auto;
+  font: 500 var(--blk-fs-body)/1.5 var(--font-mono);
+}
+.dg-cell {
+  text-align: center;
+  align-content: center;
+}
+.dg-cell,
+.dg-addr,
+.dg-note,
+.dg-name,
+.diagram > figcaption {
+  text-wrap: balance;
+}
+.dg-cell,
+.dg-note,
+.dg-label {
+  overflow-wrap: anywhere;
+}
+/* Still the ground of a cell, but paler with its text. */
+.diagram [data-color='dim'] {
+  --ink: var(--text);
+  --tint: var(--blk-tile);
+}
+.dg-row[data-color='dim'] :is(.dg-addr, .dg-cell, .dg-note),
+:is(.dg-node, .dg-label)[data-color='dim'] {
+  opacity: var(--blk-dim);
+}
 
-.dg-chain { display: flex; flex-direction: column; gap: 1rem; }
-.dg-chain-row { display: flex; align-items: center; gap: 0.6rem; }
-.dg-node { display: flex; flex-direction: column; align-items: stretch; }
-.dg-node-name { margin-bottom: 0.2rem; text-align: center; font-size: 0.78rem; color: var(--c, var(--text-muted)); }
-.dg-node-cells { display: flex; flex-direction: column; }
-.dg-node-cells > .dg-cell + .dg-cell { margin-top: -1px; }
-.dg-label { color: var(--c, var(--text)); white-space: nowrap; }
-.dg-arrow { color: var(--text-muted); font-size: 1.1rem; }
+/* stack and flow */
+.dg-rows {
+  display: grid;
+  grid-template-columns: fit-content(12rem) fit-content(26rem) auto;
+}
+.dg-row {
+  --top: 0;
+  --end: 0;
+  --edge: var(--blk-hair);
+  --pad-y: var(--blk-s2);
+  --fill: var(--tint, var(--blk-tile));
+  --corners: var(--top) var(--top) var(--end) var(--end);
+}
+.dg-row,
+.dg-band {
+  display: contents;
+}
+/* One strip, which a boundary cuts in two: only its outer corners are round. */
+.dg-row:first-child,
+.dg-divider + .dg-row,
+.dg-flow > .dg-row {
+  --top: var(--blk-r-panel);
+  --edge: transparent;
+}
+.dg-row:last-child,
+.dg-row:has(+ .dg-divider),
+.dg-flow > .dg-row {
+  --end: var(--blk-r-panel);
+}
+.dg-flow > .dg-row {
+  --pad-y: var(--blk-s3);
+}
+/* A buffer is taller than the slot of a register: by steps, not to scale. */
+.dg-row[data-tall='1'] { --pad-y: var(--blk-s3); }
+.dg-row[data-tall='2'] { --pad-y: 1.25rem; }
+.dg-row[data-tall='3'] { --pad-y: 1.75rem; }
+.dg-addr {
+  grid-column: 1;
+  align-self: center;
+  font-size: var(--blk-fs-small);
+  text-align: end;
+  color: var(--text-muted);
+}
+.dg-addr:not(:empty) {
+  padding-inline-end: var(--blk-s4);
+}
+.dg-rows .dg-cell {
+  grid-column: 2;
+  min-width: min(18rem, 35cqi);
+  border-radius: var(--corners);
+  background: var(--fill);
+  padding: var(--pad-y) var(--blk-s4);
+  box-shadow: inset 0 1px var(--edge);
+}
+.dg-note {
+  position: relative;
+  grid-column: 3;
+  align-self: center;
+  padding-block: var(--blk-s1);
+  padding-inline-start: 2.25rem;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  color: var(--ink, var(--text-muted));
+}
+.dg-note::before {
+  position: absolute;
+  inset-block-start: calc(50% - var(--dg-line) / 2);
+  inset-inline-start: 0;
+  width: 1.5rem;
+  height: var(--dg-line);
+  background: var(--c, color-mix(in oklab, var(--text-muted) 50%, transparent));
+  content: '';
+}
+/* What is left out: a short band, paler in the middle. */
+.dg-rows > .dg-gap {
+  --fill: linear-gradient(var(--blk-tile), var(--blk-panel) 35% 65%, var(--blk-tile));
+  --edge: transparent;
+  --pad-y: 0;
+}
+.dg-gap .dg-cell {
+  color: var(--text-muted);
+}
+.dg-divider {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--blk-s3);
+  /* As wide as the rows, never the reason they are wide. */
+  width: 0;
+  min-width: 100%;
+  margin-block: var(--blk-s3);
+  font: 500 var(--blk-fs-small)/1.5 var(--font-sans);
+  color: var(--blk-gold-ink);
+}
+.dg-divider::before {
+  flex: 1;
+  min-width: 2rem;
+  border-top: var(--dg-line) dashed color-mix(in oklab, var(--blk-ring) 70%, transparent);
+  content: '';
+}
 
+/* The line to the next box, with an open head. It points down, or to the right in a chain that has the room. */
+.dg-arrow {
+  position: relative;
+  flex: none;
+  grid-column: 2;
+  justify-self: center;
+  width: 0.75rem;
+  height: 1.75rem;
+  color: var(--blk-ring);
+}
+.dg-arrow::before {
+  position: absolute;
+  inset: 0 calc(50% - var(--dg-line) / 2) 3px;
+  background: currentColor;
+  content: '';
+}
+.dg-arrow::after {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-start: calc(50% - 0.25rem);
+  rotate: 45deg;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 var(--dg-line) var(--dg-line) 0;
+  content: '';
+}
+
+/* chain: a node is a tile of fields under its name. A long chain goes on in the next line, from its arrow. */
+.dg-chain {
+  /* One line of text and the room around it. */
+  --field-h: 2.5rem;
+  --name-h: 1.75rem;
+  display: grid;
+  gap: var(--blk-s5);
+}
+.dg-chain-row {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--blk-s4);
+}
+.dg-link {
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+}
+/* Level with the first field, under the line the names are on. */
+.dg-named > .dg-link > :is(.dg-arrow, .dg-label) {
+  margin-top: var(--name-h);
+}
+.dg-label {
+  padding-block: var(--blk-s2);
+  color: var(--ink, var(--text));
+}
+/* Where a chain ends: NULL, an address, "...". */
+.dg-arrow + .dg-label {
+  padding-inline: var(--blk-s3);
+  color: var(--ink, var(--text-muted));
+}
+.dg-link:first-child > .dg-label {
+  padding-inline-end: var(--blk-s3);
+}
+.dg-name {
+  height: var(--name-h);
+  font-size: var(--blk-fs-small);
+  text-align: center;
+  color: var(--ink, var(--text));
+}
+.dg-named .dg-node:not(:has(> .dg-name)) {
+  padding-top: var(--name-h);
+}
+.dg-fields {
+  overflow: hidden;
+  border-radius: var(--blk-r-panel);
+  background: var(--tint, var(--blk-tile));
+}
+.dg-fields > .dg-cell {
+  display: block;
+  min-width: 7rem;
+  padding: var(--blk-s2) var(--blk-s3);
+}
+.dg-fields > .dg-cell + .dg-cell {
+  box-shadow: inset 0 1px var(--blk-hair);
+}
+@container (width > 34rem) {
+  .dg-chain .dg-arrow {
+    width: 2.5rem;
+    height: var(--field-h);
+  }
+  /* Level with the field that points. */
+  .dg-chain .dg-arrow,
+  .dg-arrow + .dg-label {
+    translate: 0 calc(var(--field, 0) * var(--field-h));
+  }
+  .dg-chain .dg-arrow::before {
+    inset: calc(50% - var(--dg-line) / 2) 3px calc(50% - var(--dg-line) / 2) 0;
+  }
+  .dg-chain .dg-arrow::after {
+    inset: calc(50% - 0.25rem) 4px auto auto;
+    rotate: -45deg;
+  }
+}
+
+/* Phones and the editor's preview: the note is read inside its band, and a chain runs downwards. */
+@container (max-width: 34rem) {
+  .dg-rows {
+    grid-template-columns: fit-content(6rem) minmax(0, 1fr);
+    width: auto;
+  }
+  .dg-addr {
+    font-size: var(--blk-fs-label);
+  }
+  .dg-addr:not(:empty) {
+    padding-inline-end: var(--blk-s2);
+  }
+  .dg-band {
+    display: grid;
+    grid-column: 2;
+    align-content: center;
+    border-radius: var(--corners);
+    background: var(--fill);
+    padding: var(--pad-y) var(--blk-s2);
+    box-shadow: inset 0 1px var(--edge);
+  }
+  .dg-rows .dg-cell,
+  .dg-note {
+    grid-column: 1;
+    min-width: 0;
+    background: none;
+    padding: 0;
+    box-shadow: none;
+  }
+  .dg-note {
+    --dg-code: var(--dg-code-in);
+    font-size: var(--blk-fs-small);
+    text-align: center;
+    color: var(--ink, var(--blk-neutral-ink));
+  }
+  .dg-note::before {
+    content: none;
+  }
+  /* Addresses too long for a column beside the bands: the first line of each. */
+  .dg-wide {
+    display: block;
+  }
+  .dg-wide > .dg-row {
+    display: grid;
+    border-radius: var(--corners);
+    background: var(--fill);
+    padding: var(--pad-y) var(--blk-s2);
+    box-shadow: inset 0 1px var(--edge);
+  }
+  .dg-wide > .dg-row > * {
+    grid-column: 1;
+    background: none;
+    padding: 0;
+    text-align: center;
+    box-shadow: none;
+  }
+  .dg-wide .dg-addr {
+    overflow-wrap: anywhere;
+    color: var(--ink, var(--blk-neutral-ink));
+  }
+  .dg-wide > .dg-arrow {
+    display: block;
+    margin-inline: auto;
+  }
+
+  .dg-chain {
+    width: auto;
+  }
+  .dg-chain-row {
+    display: grid;
+    grid-template-columns: fit-content(6rem) minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .dg-link,
+  .dg-node {
+    display: contents;
+  }
+  .dg-node[data-color='dim'] > * {
+    opacity: var(--blk-dim);
+  }
+  /* Beside its node, so the arrow above goes from tile to tile. */
+  .dg-name {
+    align-self: center;
+    height: auto;
+    padding-inline-end: var(--blk-s2);
+    font-size: var(--blk-fs-label);
+    text-align: end;
+  }
+  .dg-fields,
+  .dg-label {
+    grid-column: 2;
+    text-align: center;
+  }
+  .dg-named > .dg-link > :is(.dg-arrow, .dg-label) {
+    margin-top: 0;
+  }
+  .dg-chain .dg-label {
+    padding: 0;
+    line-height: 1.75;
+  }
+}

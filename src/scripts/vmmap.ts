@@ -98,7 +98,10 @@ function show(card: HTMLElement, regions: Region[], shift: Map<string, bigint>) 
   // Reading the layout between removing and setting restarts the flash on an address that moves again.
   void card.offsetWidth;
   for (const el of changed) el.setAttribute('data-moved', '');
-  card.querySelector<HTMLButtonElement>('[data-vm-reset]')!.disabled = shift.size === 0;
+  const reset = card.querySelector<HTMLButtonElement>('[data-vm-reset]')!;
+  // The reset button is about to disappear; whoever pressed it with the keyboard stays in the card.
+  if (shift.size === 0 && document.activeElement === reset) card.querySelector<HTMLElement>('[data-vm-roll]')!.focus();
+  reset.disabled = shift.size === 0;
 }
 
 // Delegated: the editor's preview replaces the block's HTML on every keystroke.

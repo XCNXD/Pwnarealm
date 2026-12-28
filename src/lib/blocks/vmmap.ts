@@ -2,11 +2,11 @@ import { BlockError, card, h, inline, takeColor } from './shared.ts';
 import type { Hast, Meta } from './shared.ts';
 
 /**
- * ```vmmap: the memory map of a process as stacked bars.
+ * ```vmmap: the memory map of a process as a column, one soft segment per file.
  *
  *   ```vmmap title="ไม่มี PIE"
  *   aslr: on                                  adds the "รันใหม่" button (src/scripts/vmmap.ts)
- *   mark: 0x7fffffffdd60 = rsp #gold          a chip in the region that holds the address
+ *   mark: 0x7fffffffdd60 = rsp #gold          a line in the region that holds the address
  *   0x400000 0x401000 r--p 1000 0 /home/kali/chall
  *   0x401000-0x402000 r-x chall | โค้ดของเรา #red
  *   ```
@@ -21,6 +21,8 @@ import type { Hast, Meta } from './shared.ts';
  */
 
 type Kind = 'stack' | 'heap' | 'code' | 'lib' | 'other';
+/** The region map every block shares (base.css): the colours a gdb session gives to addresses. */
+const HUES: Record<Kind, string> = { code: 'terracotta', heap: 'teal', lib: 'lavender', stack: 'ochre', other: 'neutral' };
 /** What ASLR does to a region: which of the independently placed parts of a process it belongs to. */
 type Moves = 'pie' | 'heap' | 'mmap' | 'stack' | 'fixed';
 
@@ -225,21 +227,25 @@ function groupsOf(regions: Region[]): Group[] {
 
 // Neighbouring labels are set apart by CSS gaps; the spaces between them are for whoever reads the
 // text instead: a screen reader, the page search, a copied line.
-function chip(mark: Mark, group: Group): Hast {
+function pin(mark: Mark, group: Group): Hast {
   // The offset from where the file was loaded is what survives ASLR, so it is spelled out.
   const offset = `${shortName(group.name) || 'base'} + ${hex(mark.address - group.regions[0].start)}`;
   return h(
     'span',
     { className: ['vm-mark'], ...(mark.color && { dataColor: mark.color }) },
-    h('span', { className: ['vm-mark-name'] }, mark.label),
-    ' ',
-    h('span', { className: ['vm-addr'], dataAddr: hex(mark.address) }, hex(mark.address)),
+    h(
+      'span',
+      { className: ['vm-mark-at'] },
+      h('span', { className: ['vm-mark-name'] }, mark.label),
+      ' ',
+      h('span', { className: ['vm-addr'], dataAddr: hex(mark.address) }, hex(mark.address)),
+    ),
     ' ',
     h('span', { className: ['vm-offset'] }, offset),
   );
 }
 
-function bar(region: Region, group: Group, moves: Moves | undefined): Hast {
+function row(region: Region, group: Group, moves: Moves | undefined): Hast {
   const size = region.end - region.start;
   const writableCode = region.perms.includes('w') && region.perms.includes('x');
   // One step per doubling, from a single page up to 4 GB: a big region is taller, never huge.
@@ -256,24 +262,26 @@ function bar(region: Region, group: Group, moves: Moves | undefined): Hast {
     h(
       'span',
       { className: ['vm-perms'] },
-      [...'rwx'].map((letter, index) => {
-        const on = region.perms[index] === letter;
-        return h('span', { className: ['vm-perm'], ...(on && { dataOn: '' }) }, region.perms ? (on ? letter : '-') : '?');
-      }),
+      [...'rwx'].map((letter, index) =>
+        region.perms[index] === letter ? letter : h('span', { className: ['vm-off'] }, region.perms ? '-' : '?'),
+      ),
     ),
     ' ',
-    h(
-      'span',
-      { className: ['vm-range'] },
-      h('span', { className: ['vm-addr'], dataAddr: hex(region.start) }, hex(region.start)),
-      h('span', { className: ['vm-dash'] }, ' - '),
-      h('span', { className: ['vm-addr'], dataAddr: hex(region.end) }, hex(region.end)),
-    ),
+    h('span', { className: ['vm-start'] }, h('span', { className: ['vm-addr'], dataAddr: hex(region.start) }, hex(region.start))),
+    h('span', { className: ['vm-dash'] }, ' - '),
+    h('span', { className: ['vm-end'] }, h('span', { className: ['vm-addr'], dataAddr: hex(region.end) }, hex(region.end))),
     ' ',
     h('span', { className: ['vm-size'] }, humanSize(size)),
-    writableCode && [' ', h('span', { className: ['vm-flag'] }, 'เขียนและรันได้')],
-    region.note && [' ', h('span', { className: ['vm-note'] }, inline(region.note))],
-    region.marks.flatMap((mark) => [' ', chip(mark, group)]),
+    (writableCode || region.note) && [
+      ' ',
+      h(
+        'span',
+        { className: ['vm-note'] },
+        writableCode && [h('span', { className: ['vm-flag'] }, 'เขียนและรันได้'), ' '],
+        region.note && h('span', {}, inline(region.note)),
+      ),
+    ],
+    region.marks.flatMap((mark) => [' ', pin(mark, group)]),
   );
 }
 
@@ -287,29 +295,33 @@ export function render(source: string, meta: Meta): Hast {
     // With ASLR a hole can open between groups that touch now, so its place is kept in the page.
     if (before && (gap > 0n || aslr)) {
       const size = h('span', { dataVmGap: '' }, gap > 0n ? humanSize(gap) : '');
-      body.push(h('div', { className: ['vm-gap'], hidden: gap <= 0n }, h('span', {}, 'ว่าง ', size)));
+      body.push(h('div', { className: ['vm-gap'], hidden: gap <= 0n }, 'ว่าง ', size));
     }
-    const bars: Hast[] = [];
+    const rows: Hast[] = [];
     for (const region of group.regions) {
       before = { end: region.end, moves: movesOf(group.kind, region, before) };
-      bars.push(bar(region, group, aslr ? before.moves : undefined));
+      rows.push(row(region, group, aslr ? before.moves : undefined));
     }
     body.push(
       h(
         'section',
-        { className: ['vm-group'], dataKind: group.kind },
+        { className: ['vm-group'], dataHue: HUES[group.kind] },
         // The full path is a tooltip; a mapping without a file says so instead of leaving a blank.
-        group.name
-          ? h('div', { className: ['vm-name'], ...(group.name !== shortName(group.name) && { title: group.name }) }, shortName(group.name))
-          : h('div', { className: ['vm-name', 'vm-unnamed'] }, 'ไม่มีชื่อ'),
-        h('div', { className: ['vm-regions'] }, bars),
+        h(
+          'div',
+          { className: ['vm-name'] },
+          group.name
+            ? h('span', { className: ['blk-pill'], ...(group.name !== shortName(group.name) && { title: group.name }) }, shortName(group.name))
+            : 'ไม่มีชื่อ',
+        ),
+        h('div', { className: ['vm-regions'] }, rows),
       ),
     );
   }
   const actions = aslr
     ? [
-        h('button', { type: 'button', className: ['blk-btn'], dataVmRoll: '' }, 'รันใหม่'),
-        h('button', { type: 'button', className: ['blk-btn'], dataVmReset: '', disabled: true }, 'กลับค่าเดิม'),
+        h('button', { type: 'button', className: ['blk-btn', 'blk-btn-text', 'blk-btn-undo'], dataVmReset: '', disabled: true }, 'กลับค่าเดิม'),
+        h('button', { type: 'button', className: ['blk-btn', 'blk-btn-primary'], dataVmRoll: '' }, 'รันใหม่'),
       ]
     : [];
   return card({ kind: 'vmmap', title: meta.title ?? title ?? 'แผนที่ memory', actions }, h('div', { className: ['vm-map'] }, body));

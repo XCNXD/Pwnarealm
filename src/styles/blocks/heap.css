@@ -1,0 +1,815 @@
+/* ---------------------------------------------------------------------------
+ * ```heap: heap memory as one strip, and an inspector that explains one cell of it
+ * (src/lib/blocks/heap.ts draws both, src/scripts/heap.ts is <pwn-heap>).
+ *
+ * The strip is one column of memory, with the address of every row beside it. A chunk is a tinted
+ * segment of it: its name, its header, its data. Where one lies over the next, its colour is a light
+ * on it, and what is under it shows through. Metadata sits on panels, plain data straight on the
+ * tint. The theme's
+ * accent is kept for what the reader is doing: the cell in the inspector and what it leads to.
+ * Colours, radii, type and the inspector's shell are the shared ones (base.css).
+ * ------------------------------------------------------------------------ */
+pwn-heap {
+  display: block;
+}
+.blk-heap {
+  /* Not `hidden`, which would keep the inspector from sticking to the window. */
+  overflow: clip;
+}
+.blk-heap:focus-visible {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: 2px;
+}
+.hp-badge,
+.hp-count {
+  white-space: nowrap;
+}
+.hp-count {
+  min-width: 2.75rem;
+  text-align: end;
+}
+/* The code block the steps are about, moved in by the script as ```memory moves its own. */
+.hp-code {
+  padding: var(--blk-s4) var(--blk-pad) 0;
+}
+
+/* The strip and, beside or under it, the inspector. */
+.hp-body {
+  /* The heights of the strip's tracks (place() in heap.ts): a row of two fields, a row of plain data, rows left out, a cut in the strip. */
+  --hp-tall: 3.5rem;
+  --hp-low: 1.75rem;
+  --hp-band: 1.875rem;
+  --hp-cut: 2rem;
+  /* Inside the ends of a segment, and around one that lies in another. */
+  --hp-edge: 0.5rem;
+  --hp-nest: 0.375rem;
+  /* How far a segment is in from the one it lies in. */
+  --hp-in: 0.3125rem;
+  display: grid;
+  gap: var(--blk-s4);
+  padding: var(--blk-s4) var(--blk-pad) var(--blk-s5);
+}
+.hp-body > * {
+  min-width: 0;
+}
+/* A strip too wide for the card scrolls in here, never the page. */
+.hp-scroll {
+  overflow-x: auto;
+  /* Room inside the clipping edge for a ring, taken back by the margin. */
+  margin: -0.25rem;
+  padding: 0.25rem;
+}
+/* Every step lies in the one cell of this grid, so the card is as tall as its tallest step. */
+.hp-steps {
+  /* Left of the strip: the addresses, then the room an arrow bends in. */
+  --hp-gutter: calc(var(--address) * 0.51rem);
+  --hp-lane: 1.5rem;
+  position: relative;
+  display: grid;
+}
+.hp-step {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: var(--hp-gutter) var(--hp-lane) minmax(max-content, 1fr);
+  align-content: start;
+  font: var(--blk-fs-small) / 1.25rem var(--font-mono);
+  /* Two full values are 36 characters: a hair closer together, they leave the inspector its room. */
+  letter-spacing: -0.03em;
+}
+.hp-step:not([data-on]) {
+  visibility: hidden;
+}
+
+/* A chunk: its stretch of the strip. */
+.hp-seg {
+  grid-column: 3;
+  margin-inline: calc(var(--depth) * var(--hp-in));
+  border: 1px solid var(--c, var(--blk-hair));
+  border-radius: var(--blk-r-panel);
+  background: var(--tint, var(--blk-panel));
+}
+/* Two that are neighbours in memory share one line. */
+.hp-seg[data-joins-top] {
+  margin-top: -1px;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.hp-seg[data-joins-bottom] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+/* A chunk that is not real. */
+.hp-seg[data-fake] {
+  border: 1.5px dashed var(--ink);
+}
+.hp-seg[data-lit] {
+  outline: 1px solid var(--blk-ring);
+  outline-offset: -1px;
+}
+.hp-seg[data-fake][data-lit] {
+  outline: none;
+  border-color: var(--blk-ring);
+}
+
+/*
+ * The light of a chunk on the next one. It leaves the segment above at full strength and fades over
+ * the next chunk, whose own colour comes through; where it lands, the cell itself is lit. Clearer
+ * than the colour of a segment, or the two would cancel to a grey.
+ */
+.hp-reach,
+.hp-cell:is([data-lent], [data-spill]) {
+  --light: oklch(from var(--c) l calc(c * 1.5) h);
+}
+.hp-reach {
+  grid-column: 3;
+  margin-block: -1px 0;
+  margin-inline: calc(var(--depth) * var(--hp-in) + 1px) 25%;
+  background: linear-gradient(to bottom, var(--tint), color-mix(in oklab, var(--light) 36%, transparent) 65%, transparent);
+  mask-image: linear-gradient(to right, #000 30%, transparent);
+}
+
+/* The heading of a chunk, on the first line of its segment: its name, its state and size, the author's note. */
+.hp-strip {
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: var(--cap) / 3;
+  align-items: center;
+  gap: 0.125rem var(--blk-s3);
+  /* The words start where the values under them do. */
+  margin-inline: calc(var(--lanes) * var(--hp-in) + 3px);
+  padding-top: var(--hp-edge);
+  /* A long note wraps in the strip, it does not widen it. */
+  contain: inline-size;
+  font: var(--blk-fs-small) / 1.375rem var(--font-sans);
+  letter-spacing: normal;
+  color: var(--ink);
+  cursor: default;
+}
+.hp-meta {
+  display: contents;
+}
+.hp-state {
+  font-weight: 600;
+  color: var(--text);
+}
+.hp-at {
+  display: none;
+  font-family: var(--font-mono);
+}
+.hp-chunk-note {
+  overflow-wrap: anywhere;
+}
+.hp-name[data-fake] {
+  outline: 1.5px dashed var(--ink);
+  outline-offset: -1.5px;
+  background: var(--tint);
+}
+.hp-step .hp-name:focus-visible,
+.hp-strip[data-mark] > .hp-name {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: 1px;
+}
+
+/* A row: its two cells on the strip, and its address beside it, lit while the inspector is on one of them. */
+.hp-row,
+.hp-under,
+.hp-fold,
+.hp-cut {
+  position: relative;
+  grid-column: 3;
+  min-width: 0;
+}
+.hp-addr {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(100% + var(--hp-lane));
+  translate: 0 -50%;
+  font-size: var(--blk-fs-small);
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+/* The row a chunk starts on is the one the reader looks an address up for. */
+.hp-row[data-kind='head'] > .hp-addr {
+  color: var(--text);
+}
+.hp-row[data-here] > .hp-addr {
+  font-weight: 700;
+  color: var(--blk-gold-ink);
+}
+.hp-short {
+  display: none;
+}
+.hp-pair {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  height: 100%;
+  /* As far in as the innermost segment of any step, so the columns are at one place in all of them. */
+  margin-inline: calc(var(--lanes) * var(--hp-in) + 2px);
+  border: 1px solid transparent;
+  border-radius: var(--blk-r-cell);
+}
+/* Metadata lies on a panel of its own, the header on the deeper one. */
+.hp-row:not([data-kind='data']) {
+  padding-block: 2px;
+}
+.hp-row[data-kind='head'] > .hp-pair {
+  border-color: var(--blk-hair);
+  background: color-mix(in oklab, var(--tint, var(--blk-tile)) 40%, var(--blk-card));
+}
+.hp-row[data-kind='field'] > .hp-pair {
+  border-color: var(--blk-hair);
+  background: color-mix(in oklab, var(--tint, var(--blk-tile)) 72%, var(--blk-card));
+}
+.hp-row:not([data-kind='data']) .hp-cell + .hp-cell {
+  border-inline-start: 1px solid var(--blk-hair);
+}
+.hp-pair[data-mark] {
+  border-color: var(--blk-ring);
+}
+
+/* On a row two lines high every value is on the second, under a name or not. */
+.hp-pair:has(.hp-top) > .hp-cell {
+  align-content: end;
+  padding-bottom: calc((var(--hp-tall) - 2.375rem - 6px) / 2);
+}
+/* A cell: the name of the field and what goes with it, and under them the value. */
+.hp-cell {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding-inline: 0.4375rem;
+  white-space: nowrap;
+}
+.hp-cell:first-child {
+  border-start-start-radius: calc(var(--blk-r-cell) - 1px);
+  border-end-start-radius: calc(var(--blk-r-cell) - 1px);
+}
+.hp-cell:last-child {
+  border-start-end-radius: calc(var(--blk-r-cell) - 1px);
+  border-end-end-radius: calc(var(--blk-r-cell) - 1px);
+}
+.hp-cell > * {
+  position: relative;
+}
+.hp-top {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--blk-fs-label);
+  line-height: 1.125rem;
+}
+.hp-label {
+  margin-inline-end: auto;
+  font-weight: 500;
+  color: var(--ink, var(--text-muted));
+}
+.hp-line {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.hp-value {
+  font-weight: 500;
+}
+/* Plain data steps back, so the metadata is what the eye finds. So does a label that says what the cell would be, not what it is. No further than this: 4.5:1 on the tint. */
+.hp-cell:is(:not([data-field]), [data-dim]) .hp-value,
+.hp-cell[data-dim] .hp-label,
+.hp-hole {
+  font-weight: 400;
+  color: color-mix(in oklab, var(--ink, var(--text-muted)) 94%, var(--tint, var(--blk-panel)));
+}
+/* A flag: filled when it is set; an outline with the letter struck when it is clear, which is the case worth a look. */
+.hp-pill {
+  border-radius: 0.25rem;
+  padding-inline: 0.3125rem;
+  font: 700 var(--blk-fs-label) / 1.125rem var(--font-mono);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--text) 70%, transparent);
+}
+.hp-pill[data-on] {
+  background: color-mix(in oklab, var(--text) 16%, transparent);
+  box-shadow: none;
+}
+.hp-pill[data-clear] {
+  text-decoration: line-through;
+}
+/* `→ NAME`, where the cell points, and `← NAME`, through which chunk it was written, in the colour of that chunk. */
+.hp-ptr,
+.hp-from {
+  font-weight: 700;
+  color: var(--ink);
+}
+.hp-cell:is([data-color='red'], [data-color='green'], [data-color='blue'], [data-color='gold']) {
+  background: var(--tint);
+}
+/* A cell another chunk lies on: its panel, and the light of that chunk through it and around it. */
+.hp-cell:is([data-lent], [data-spill]) {
+  z-index: 1;
+  background: color-mix(in oklab, var(--light) 42%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px var(--light),
+    0 0 1.125rem 0.125rem color-mix(in oklab, var(--light) 55%, transparent);
+}
+/* In that light the inks of the chunks are too close to it: the words are the text's own colour. */
+.hp-cell:is([data-lent], [data-spill]),
+.hp-cell:is([data-lent], [data-spill]) :is(.hp-whose, .hp-from, .hp-ptr) {
+  --ink: var(--text);
+}
+.hp-whose {
+  font-family: var(--font-sans);
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.hp-hatch {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--c) 32%, transparent) 0 1.5px, transparent 1.5px 8px);
+}
+.hp-cell[data-color='dim'] > * {
+  --ink: var(--text);
+  opacity: var(--blk-dim);
+}
+/* What this step wrote. */
+.hp-cell[data-changed]::after {
+  position: absolute;
+  inset: 0.25rem auto 0.25rem 0;
+  width: 3px;
+  border-radius: var(--blk-r-pill);
+  background: var(--c, var(--blk-ring));
+  content: '';
+}
+.hp-cell[data-changed] .hp-value {
+  font-weight: 700;
+  color: var(--text);
+}
+.hp-cell[data-lit] {
+  outline: 1px solid var(--blk-ring);
+  outline-offset: -1px;
+}
+/* The cell the inspector shows, and the one the reader has pinned there. */
+.hp-cell[data-shown] {
+  z-index: 1;
+  outline: 2px solid var(--blk-ring);
+  outline-offset: -1px;
+  border-radius: var(--blk-r-cell);
+}
+.hp-cell[data-selected] {
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--blk-ring) 35%, transparent);
+}
+.hp-cell:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--blk-ring);
+  outline-offset: -1px;
+  border-radius: var(--blk-r-cell);
+}
+pwn-heap:defined .hp-cell {
+  cursor: pointer;
+}
+
+/* Under a row: what the author says about it. */
+.hp-note {
+  display: block;
+  /* As wide as the strip, never the reason the strip is wide. */
+  width: 0;
+  min-width: 100%;
+  padding: 0 calc(var(--lanes) * var(--hp-in) + 0.625rem) var(--blk-s1);
+  font: var(--blk-fs-label) / 1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+  color: var(--ink, var(--text-muted));
+}
+/* In place of rows: how much is not shown, and how to see it, or to fold it again. */
+.hp-fold,
+.hp-cut {
+  display: grid;
+  place-items: center;
+  font-size: var(--blk-fs-label);
+  color: var(--ink, var(--text-muted));
+}
+.hp-band {
+  border-radius: var(--blk-r-cell);
+  background: color-mix(in oklab, var(--tint, var(--blk-tile)) 60%, var(--blk-card));
+  padding: 0.125rem 0.75rem;
+  font: 500 var(--blk-fs-label) / 1.25rem var(--font-mono);
+  color: inherit;
+  cursor: pointer;
+}
+.hp-band[aria-expanded='true'] {
+  font-family: var(--font-sans);
+}
+.hp-band:hover {
+  color: var(--text);
+}
+.hp-band:is(:focus-visible, [data-mark]) {
+  outline: 2px solid var(--blk-ring);
+}
+.hp-cut {
+  color: var(--text-muted);
+}
+
+/* From the cell in the inspector to the row it leads to. Drawn by the script over the steps. */
+.hp-arrows {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--blk-ring);
+  pointer-events: none;
+}
+.hp-arrows[data-off] {
+  display: none;
+}
+.hp-arrows > :not(:first-child) {
+  fill: currentColor;
+}
+.hp-arrows > path:first-child {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Raw: addresses and values, as plain `x/gx` prints them. The colours and the notes of the author stay. */
+.blk-heap[data-view='raw'] .hp-step {
+  grid-template-columns: minmax(max-content, 1fr);
+}
+.blk-heap[data-view='raw'] :is(.hp-seg, .hp-row, .hp-under, .hp-cut) {
+  grid-column: 1;
+}
+.blk-heap[data-view='raw'] .hp-row {
+  display: grid;
+  grid-template-columns: max-content minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--blk-s2);
+  padding-inline-start: 0.75rem;
+}
+.blk-heap[data-view='raw'] .hp-addr {
+  display: block;
+  position: static;
+  translate: none;
+}
+.blk-heap[data-view='raw'] .hp-value {
+  color: inherit;
+}
+.blk-heap[data-view='raw'] :is(.hp-anatomy, .hp-i-field, .hp-i-title) {
+  display: none;
+}
+
+/*
+ * The inspector: one cell, explained. The panel of every step lies in the same place, so the box
+ * is as tall as the tallest of them and stepping through moves nothing under it.
+ */
+.hp-panel {
+  grid-area: 1 / 1;
+  /* The hero value and the bytes are as large as the panel can hold. */
+  container-type: inline-size;
+}
+.hp-panel .blk-byte {
+  font-size: clamp(0.75rem, 6cqi, var(--blk-fs-small));
+}
+.hp-panel:not([data-on]) {
+  visibility: hidden;
+}
+.hp-info {
+  display: grid;
+  gap: var(--blk-s4);
+}
+.hp-info > * {
+  min-width: 0;
+  margin: 0;
+}
+.hp-hint {
+  color: var(--text-muted);
+}
+.hp-i-field {
+  font-family: var(--font-mono);
+}
+.hp-i-title {
+  margin-top: var(--blk-s2);
+}
+.hp-i-at {
+  font: var(--blk-fs-label) var(--font-mono);
+  color: var(--text-muted);
+}
+/* A name in a sentence, not at the head of a chunk. */
+.hp-info .hp-name {
+  padding: 0 0.375rem;
+  font-size: var(--blk-fs-label);
+}
+.hp-i-old {
+  font: var(--blk-fs-label) / 1.5 var(--font-mono);
+  color: var(--text-muted);
+}
+/* An address or a full cell: 18 characters on one line. */
+.hp-info .blk-insp-value[data-long] {
+  font-size: clamp(0.875rem, calc(100cqi / 10.9), var(--blk-fs-hero));
+}
+.hp-i-cap {
+  margin-bottom: var(--blk-s1);
+  font-size: var(--blk-fs-label);
+  color: var(--text-muted);
+}
+.hp-i-code {
+  font: 500 0.8125rem var(--font-mono);
+}
+.hp-ascii {
+  margin-top: var(--blk-s1);
+  font: var(--blk-fs-label) var(--font-mono);
+  color: var(--text-muted);
+}
+/* What the allocator reads in the cell, part by part, a line between two of them. */
+.hp-anatomy {
+  display: grid;
+  gap: var(--blk-s3);
+}
+.hp-anatomy:empty {
+  display: none;
+}
+.hp-anatomy > *,
+.hp-i-note {
+  min-width: 0;
+  margin: 0;
+  border-top: 1px solid var(--blk-hair);
+  padding-top: var(--blk-s3);
+}
+/* Eight bits: boxes in a row that shrink with the panel. */
+.hp-bitrow,
+.hp-splitrow {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 2.25rem));
+  gap: var(--blk-s1);
+}
+.hp-bit {
+  display: grid;
+  justify-items: center;
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-cell);
+  font-family: var(--font-mono);
+}
+.hp-bit > i {
+  font-size: var(--blk-fs-label);
+  font-style: normal;
+  line-height: 1.4;
+  color: var(--blk-mono-muted);
+}
+.hp-bit > b {
+  line-height: 1.3;
+}
+.hp-bit:not([data-on]) > b {
+  font-weight: 400;
+  color: var(--blk-mono-muted);
+}
+.hp-bit[data-flag][data-on] {
+  border-color: var(--blk-ring);
+  background: var(--blk-gold-tint);
+}
+/* Under the bits, what they are: a bracket under the ones that are a number together, a letter under a flag. */
+.hp-bitname {
+  grid-row: 2;
+  overflow: hidden;
+  border-top: 2px solid var(--blk-hair);
+  text-align: center;
+  text-overflow: ellipsis;
+  font-size: var(--blk-fs-label);
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.hp-bitname[data-flag] {
+  border-top-color: transparent;
+  font: 700 var(--blk-fs-label) / 1.5 var(--font-mono);
+  color: var(--text);
+}
+/* A flag: its letter, then its name, its value and what that value means. */
+.hp-flags {
+  display: grid;
+  gap: var(--blk-s2);
+}
+.hp-flag {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--blk-s2);
+}
+.hp-flag > dd {
+  margin: 0;
+}
+.hp-flag > dd > * {
+  display: block;
+}
+.hp-flag[data-quiet] {
+  color: var(--text-muted);
+}
+/* Arithmetic with the real numbers: what is worked out, then what comes of it. */
+.hp-sum {
+  display: grid;
+  gap: var(--blk-s2);
+}
+.hp-sum-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--blk-s2);
+}
+.hp-sum-label {
+  flex-basis: 100%;
+  font-size: var(--blk-fs-label);
+  color: var(--text-muted);
+}
+.hp-sum-expr,
+.hp-sum-result {
+  font: 0.8125rem/1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.hp-sum-result {
+  font-weight: 700;
+}
+/* A structure in its bytes: a bracket and a number under the bytes of each field, and the fields by number below. */
+.hp-group {
+  display: grid;
+  gap: 0.125rem;
+}
+.hp-group > .blk-bytes {
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.hp-group > i {
+  border-top: 2px solid var(--blk-hair);
+  text-align: center;
+  font: var(--blk-fs-label) / 1.4 var(--font-mono);
+  font-style: normal;
+  color: var(--text-muted);
+}
+.hp-fields {
+  display: grid;
+  gap: var(--blk-s1);
+  margin: var(--blk-s2) 0 0;
+  padding: 0 0 0 1.375rem;
+  list-style: decimal;
+}
+.hp-fields > li::marker {
+  font: var(--blk-fs-label) var(--font-mono);
+  color: var(--text-muted);
+}
+.hp-fields b {
+  font: 600 0.8125rem var(--font-mono);
+}
+.hp-fields span {
+  color: var(--text-muted);
+}
+.hp-i-note {
+  color: var(--text-muted);
+}
+
+/* The captions lie on top of one another like the steps, so the tallest one holds the buttons in place. */
+.hp-captions {
+  display: grid;
+  padding: 0 var(--blk-pad) var(--blk-s4);
+}
+.hp-caption {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.hp-caption:not([data-on]) {
+  visibility: hidden;
+}
+/* The step bar of ```memory (memory.css), at the inset of this card. */
+.blk-heap > .hp-controls {
+  padding: 0 var(--blk-pad) var(--blk-s4);
+}
+
+/* Without the script there is the first picture and the cell it opens on: nothing to switch or unfold. */
+@media (scripting: none) {
+  .hp-count,
+  .hp-controls {
+    display: none;
+  }
+  .hp-band {
+    pointer-events: none;
+  }
+}
+/* On paper: the step that is on screen, whole. */
+@media print {
+  .hp-step:not([data-on]),
+  .hp-panel:not([data-on]),
+  .hp-caption:not([data-on]) {
+    display: none;
+  }
+  .hp-scroll {
+    overflow: visible;
+  }
+}
+/* With room for both, the inspector stands beside the strip and stays in the window while a long strip scrolls past. */
+@container (min-width: 45rem) {
+  .hp-body {
+    grid-template-columns: minmax(max-content, 1.7fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .hp-inspector {
+    position: sticky;
+    top: 5.5rem;
+    padding: var(--blk-s4) var(--blk-s3);
+  }
+}
+/* In a wide column the rows stand further apart, and the values are as large as the text. */
+@container (min-width: 54rem) {
+  .hp-body {
+    --hp-tall: 3.75rem;
+    --hp-low: 2rem;
+    --hp-edge: 0.625rem;
+  }
+  .hp-value {
+    font-size: 0.9375rem;
+    letter-spacing: normal;
+  }
+}
+/* No room for whole addresses beside the strip: the rows keep their ends, by which they differ, and a chunk has its own in its heading. */
+@container ((min-width: 45rem) and (max-width: 53.99rem)) or (max-width: 34rem) {
+  .hp-steps {
+    --hp-gutter: 2.75rem;
+    --hp-lane: 1rem;
+  }
+  .hp-at {
+    display: inline;
+  }
+  .blk-heap[data-view='meta'] .hp-full {
+    display: none;
+  }
+  .blk-heap[data-view='meta'] .hp-short {
+    display: inline;
+  }
+}
+/*
+ * A phone. The values shrink with the card: 36 characters of them, each 0.6em wide, share what the
+ * addresses, the paddings and the borders leave.
+ */
+@container (max-width: 34rem) {
+  .hp-body {
+    --hp-in: 0.1875rem;
+    --hp-tall: 3rem;
+    --hp-low: 1.5rem;
+    --hp-edge: 0.375rem;
+  }
+  .hp-steps {
+    --hp-gutter: 2.25rem;
+    --hp-lane: 0.625rem;
+  }
+  .hp-step {
+    /* What of the width is not values: the addresses, the arrow, the insets, then the paddings of four cells and the borders. */
+    --hp-rest: calc(var(--hp-gutter) + var(--hp-lane) + 2 * var(--blk-pad) + var(--lanes) * 2 * var(--hp-in) + 1.75rem);
+    font-size: clamp(0.5625rem, calc((100cqi - var(--hp-rest)) / 20.6), var(--blk-fs-small));
+  }
+  .hp-addr {
+    font-size: var(--blk-fs-label);
+  }
+  .hp-strip {
+    gap: 0 var(--blk-s2);
+    font-size: var(--blk-fs-label);
+    line-height: 1.25rem;
+  }
+  .hp-strip > .hp-name {
+    padding: 0 0.3125rem;
+    font-size: var(--blk-fs-label);
+  }
+  /* In the room the label leaves, never the reason a cell is wide. */
+  .hp-whose {
+    flex: 1 1 0;
+    contain: inline-size;
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+  }
+  .hp-label:has(+ .hp-whose) {
+    margin-inline-end: 0;
+  }
+  .hp-more {
+    display: none;
+  }
+  .hp-cell {
+    padding-inline: 0.25rem;
+  }
+  .hp-top {
+    gap: 0.25rem;
+    font-size: 0.6875rem;
+    line-height: 1rem;
+  }
+  .blk-heap[data-view='raw'] .hp-full {
+    display: none;
+  }
+  .blk-heap[data-view='raw'] .hp-short {
+    display: inline;
+  }
+}
+/* A very small one: the values need the room of the addresses. A heading and the inspector have them. */
+@container (max-width: 21rem) {
+  .hp-steps {
+    --hp-gutter: 0px;
+    --hp-lane: 0.75rem;
+  }
+  .blk-heap[data-view='meta'] .hp-addr {
+    display: none;
+  }
+}

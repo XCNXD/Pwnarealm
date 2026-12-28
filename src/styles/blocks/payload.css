@@ -1,53 +1,65 @@
 /* ---------------------------------------------------------------------------
  * ```payload: an exploit's bytes as pieces, stack rows and pwntools code
- * (src/lib/blocks/payload.ts draws it, src/scripts/payload.ts switches the views).
+ * (src/lib/blocks/payload.ts draws it, src/scripts/payload.ts answers the reader).
  * ------------------------------------------------------------------------ */
-.blk-payload {
-  --pl-cell: var(--card-bg);
+.blk-payload > .blk-bar > .blk-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--blk-s3);
 }
 .pl-total {
+  font: 500 var(--blk-fs-small) var(--font-mono);
   white-space: nowrap;
-}
-.pl-dim {
   color: var(--text-muted);
 }
 
-/* The view switch. Which view shows is decided by data-view on the card. */
+/* What is behind the three dots. The card cuts off what leaves it, so the menu hangs inside. */
+.pl-more {
+  position: relative;
+}
+.pl-more > summary {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  list-style: none;
+}
+.pl-more > summary::-webkit-details-marker {
+  display: none;
+}
+.pl-dots {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--blk-r-pill);
+  background: currentColor;
+  box-shadow:
+    -6px 0 0 currentColor,
+    6px 0 0 currentColor;
+}
+.pl-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--blk-s1));
+  inset-inline-end: 0;
+  z-index: 2;
+  display: grid;
+  width: max-content;
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-tile);
+  padding: var(--blk-s1);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3);
+}
+.pl-menu > .blk-btn {
+  border-color: transparent;
+  text-align: start;
+}
+
+/* Which view shows is decided by data-view on the card. */
 .pl-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.75rem 1rem 0;
-}
-.pl-tab {
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  background: transparent;
-  padding: 0.2rem 0.875rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    background-color 0.2s,
-    border-color 0.2s,
-    color 0.2s;
-}
-.pl-tab:hover {
-  border-color: var(--primary);
-  color: var(--text);
-}
-.pl-tab[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  color: var(--primary-strong);
-}
-.pl-tab:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  margin: var(--blk-s3) var(--blk-pad) 0;
 }
 .pl-view {
-  padding: 1rem;
+  padding: var(--blk-s4) var(--blk-pad) var(--blk-pad);
 }
 /* :where keeps these weaker than the rule for readers without JavaScript below. */
 .blk-payload:where(:not([data-view='pieces'])) > :where([data-pl-panel='pieces']),
@@ -55,248 +67,306 @@
 .blk-payload:where(:not([data-view='code'])) > :where([data-pl-panel='code']) {
   display: none;
 }
-/* Nothing can switch views without JavaScript or on paper, so all three show one after the other. */
-@media (scripting: none), print {
-  .pl-tabs {
-    display: none;
-  }
-  .blk-payload > .pl-view {
-    display: block;
-  }
+
+/*
+ * Colour of a piece, wherever it shows: segment, byte on the stack, chip. One without a colour is
+ * neutral. So is one the author dimmed, in quieter text: it is still a part of the strip.
+ */
+:where(.blk-payload) [data-piece] {
+  --tint: var(--blk-neutral-tint);
+  --pill: var(--blk-neutral-pill);
+  --ink: var(--blk-neutral-ink);
+}
+.blk-payload [data-piece][data-color='dim'] {
+  --tint: var(--blk-neutral-tint);
+  --pill: var(--blk-neutral-pill);
+  --ink: var(--blk-neutral-ink);
 }
 
-/* What the badchars lines found. */
-.pl-notes {
+/*
+ * The strip. The grid lines of a part come with it (--a, --b), and so do the tracks: --cols for a
+ * strip across the card, in the font size of the expressions, and --rows for one down a narrow card.
+ */
+.pl-strip {
   display: grid;
-  gap: 0.25rem;
-  margin: 0.75rem 1rem 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.8125rem;
-  color: var(--text-muted);
+  grid-template: minmax(7rem, auto) auto auto / var(--cols);
+  font: var(--blk-fs-body) var(--font-mono);
 }
-.pl-notes > [data-level='bad'] {
-  border-radius: 0.5rem;
-  background: color-mix(in oklch, var(--blk-red) 15%, transparent);
-  padding: 0.35rem 0.75rem;
-  font-weight: 600;
-  color: var(--blk-red-ink);
-}
-
-/* Colour of a piece, wherever it shows: ribbon segment, byte on the stack, chip. */
-.blk-payload :is(.pl-seg, .pl-sbyte, .pl-chip)[data-color] {
-  border-color: var(--c);
-  background: color-mix(in oklab, var(--c) 22%, var(--pl-cell));
-}
-.blk-payload :is(.pl-seg, .pl-sbyte, .pl-chip)[data-color='dim'] {
-  border-color: var(--card-border);
-  background: transparent;
-  color: var(--text-muted);
-}
-/* A byte the target cannot take. Underlined as well, so it does not depend on telling red apart. */
-.blk-payload :is(.pl-byte, .pl-sbyte, .pl-line)[data-bad] {
-  border-color: var(--blk-red);
-  background: color-mix(in oklab, var(--blk-red) 30%, var(--pl-cell));
-  font-weight: 700;
-  text-decoration: underline wavy var(--blk-red) 1px;
-  text-underline-offset: 2px;
-  color: var(--text);
-}
-/* The piece under the pointer lights up in every place it is drawn. */
-.blk-payload :is(.pl-seg, .pl-sbyte, .pl-chip)[data-lit] {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
-.pl-rows > [data-lit] {
-  background: color-mix(in oklch, var(--primary) 14%, transparent);
-}
-
-/* The ribbon: one grid with a line at every piece boundary and mark. Rows are the lanes of the
-   mark labels, the segments, then the offsets. Many pieces scroll sideways inside the card. */
-.pl-ribbon-scroll {
-  overflow: auto hidden;
-  margin-bottom: 0.75rem;
-  padding: 2px 2px 0.375rem;
-}
-.pl-ribbon {
-  display: grid;
-  font-family: var(--font-mono);
+@container (min-width: 44rem) {
+  .pl-strip[data-large] {
+    font-size: var(--blk-fs-hero);
+  }
 }
 .pl-seg,
 .pl-tail {
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  grid-area: 1 / var(--a) / 2 / var(--b);
+  gap: var(--blk-s1);
   min-width: 0;
-  margin-inline: 1px;
-  border: 1px solid var(--card-border);
-  border-radius: 0.375rem;
-  background: var(--pl-cell);
-  padding: 0.3rem 0.5rem;
+  padding: var(--blk-s3);
+  text-align: center;
+}
+.pl-seg {
+  background: var(--tint);
   line-height: 1.4;
-}
-.pl-seg-expr,
-.pl-seg-len,
-.pl-tail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pl-seg-expr {
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-.pl-seg-len {
-  font-size: 0.6875rem;
-  color: var(--text-muted);
-}
-/* The muted colour is too close to a coloured fill; the small size alone sets the length apart there. */
-.pl-seg[data-color]:not([data-color='dim']) > .pl-seg-len {
-  color: inherit;
-}
-.pl-seg[data-bad] {
-  box-shadow: inset 0 -3px 0 var(--blk-red);
-}
-.pl-flag {
-  margin-inline-end: 0.375rem;
-  border-radius: 999px;
-  background: var(--blk-red);
-  padding-inline: 0.35rem;
-  color: #000;
-}
-.pl-tail {
-  border-style: dashed;
-  background: transparent;
-  font: 0.75rem var(--font-sans);
-  color: var(--text-muted);
-}
-/* A mark: a tick that runs from its lane down into the ribbon, and a label on the side with room. */
-.pl-mark {
-  display: flex;
-  align-items: flex-start;
-  min-width: 0;
-  margin-bottom: -0.3rem;
-  color: var(--primary);
-  pointer-events: none;
-}
-.pl-mark[data-side='start'] {
-  margin-inline-start: -1px;
-  border-inline-start: 2px solid;
-}
-.pl-mark[data-side='end'] {
-  justify-content: flex-end;
-  margin-inline-end: -1px;
-  border-inline-end: 2px solid;
-}
-/* Opaque and above the ticks: where a tick of another mark has to pass, it passes behind. */
-.pl-mark-label {
-  position: relative;
-  z-index: 1;
-  overflow: hidden;
-  border-radius: 0 0.375rem 0.375rem 0;
-  background: var(--primary-soft);
-  padding-inline: 0.4rem;
-  font: 600 0.75rem/1.25rem var(--font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--primary-strong);
-  pointer-events: auto;
-}
-.pl-mark[data-side='end'] > .pl-mark-label {
-  border-radius: 0.375rem 0 0 0.375rem;
-}
-.pl-mark-off {
-  margin-inline-start: 0.4rem;
-  font: 500 0.6875rem var(--font-mono);
-}
-/* An offset sits centred under its joint; the two ends stay inside the ribbon. */
-.pl-off {
-  justify-self: start;
-  margin-top: 0.3rem;
-  font-size: 0.6875rem;
-  white-space: nowrap;
-  color: var(--text-muted);
-  transform: translateX(-50%);
-}
-.pl-off[data-at='start'] {
-  transform: none;
-}
-.pl-off[data-at='end'] {
-  justify-self: end;
-  transform: none;
-}
-
-/* One row per piece: offset, expression, bytes, length, note. */
-.pl-rows {
-  display: grid;
-  grid-template-columns: max-content fit-content(14rem) minmax(5rem, 1fr) max-content minmax(0, 1.4fr);
-  column-gap: 0.875rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.8125rem;
-}
-.pl-rows > li {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-  align-items: baseline;
-  border-top: 1px solid var(--card-border);
-  border-inline-start: 3px solid transparent;
-  padding: 0.4rem 0.5rem;
+  color: var(--text);
+  cursor: pointer;
   transition: background-color 0.2s;
 }
-.pl-rows > li[data-color] {
-  border-inline-start-color: var(--c);
+/* The pieces are joined; a hairline tells two of one colour apart. */
+.pl-seg + .pl-seg {
+  border-inline-start: 1px solid var(--blk-hair);
 }
-.pl-r-off,
-.pl-r-expr,
-.pl-r-bytes,
-.pl-r-len {
-  font-family: var(--font-mono);
+.pl-seg:first-child {
+  border-start-start-radius: var(--blk-r-panel);
+  border-end-start-radius: var(--blk-r-panel);
 }
-.pl-r-off {
-  display: flex;
-  gap: 0.5rem;
-  white-space: nowrap;
+.pl-seg:not(:has(+ .pl-seg, + .pl-tail)),
+.pl-tail {
+  border-start-end-radius: var(--blk-r-panel);
+  border-end-end-radius: var(--blk-r-panel);
 }
-.pl-r-expr {
+.pl-seg-expr {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.pl-r-bytes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.375rem;
+.pl-seg[data-color='dim'] > .pl-seg-expr {
+  color: var(--ink);
 }
-.pl-byte {
-  border-radius: 0.25rem;
+.pl-seg-len {
+  font-size: var(--blk-fs-small);
+  color: var(--ink);
 }
-.pl-byte[data-bad] {
-  padding-inline: 0.2rem;
+.pl-seg-note {
+  display: -webkit-box;
+  overflow: hidden;
+  font: var(--blk-fs-small) / 1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  /* The panel has the whole of it. */
+  -webkit-line-clamp: 2;
 }
-.pl-times {
+.pl-flag {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-end: var(--blk-s2);
+  border-radius: var(--blk-r-pill);
+  background: var(--blk-red);
+  font-size: var(--blk-fs-small);
+  color: #000;
+}
+/* The room after the end, up to a mark: dashed, because no byte is there yet. */
+.pl-tail {
+  border: 1px dashed var(--text-muted);
+  border-inline-start-width: 0;
+  font: var(--blk-fs-small) var(--font-sans);
   color: var(--text-muted);
 }
-.pl-r-len {
-  white-space: nowrap;
+
+/* The ring is on the piece the panel speaks of; while the pointer is on another, the one to come back to keeps a faint one. */
+.pl-seg[data-selected],
+.pl-seg[data-lit] {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: -2px;
+}
+.pl-strip:has(> [data-lit]) > .pl-seg[data-selected]:not([data-lit]) {
+  outline-color: var(--blk-hair);
+}
+.pl-seg:focus-visible {
+  outline: 3px solid var(--blk-ring);
+  outline-offset: -3px;
+}
+
+/* Offsets along the bottom edge, each at the start of the column it opens; the last one hangs from the end. */
+.pl-at {
+  position: relative;
+  grid-area: 2 / var(--a) / 3 / span 1;
+  min-width: 0;
+  padding: var(--blk-s3) var(--blk-s1) 0 0;
+  font-size: var(--blk-fs-small);
+  line-height: 1.4;
   color: var(--text-muted);
 }
-.pl-r-note {
+.pl-at::before {
+  position: absolute;
+  inset-block-start: var(--blk-s1);
+  inset-inline-start: 0;
+  width: 1px;
+  height: 0.375rem;
+  background: currentColor;
+  content: '';
+}
+.pl-at[data-end] {
+  display: grid;
+  grid-area: 2 / -2 / 4 / -1;
+  grid-template-rows: subgrid;
+  justify-self: end;
+  padding-inline-end: 0;
+  text-align: end;
+}
+.pl-at[data-end]::before {
+  inset-inline: auto 0;
+}
+.pl-at[data-mark] {
+  font-weight: 600;
+  color: var(--blk-gold-ink);
+}
+.pl-at[data-mark]::before {
+  width: 2px;
+}
+.pl-at-names {
+  display: grid;
+  font-family: var(--font-sans);
   overflow-wrap: anywhere;
 }
 
-/* The stack view: one word (8 bytes, or 4 with word=4) a row, as gdb prints memory. */
+/* The panel: every piece has its text in the one cell, and one of them is seen. */
+.pl-details {
+  display: grid;
+  margin-top: var(--blk-s4);
+  padding-block: var(--blk-s4);
+}
+.pl-detail {
+  display: grid;
+  grid-area: 1 / 1;
+  align-content: start;
+  gap: var(--blk-s4) var(--blk-s5);
+  visibility: hidden;
+}
+@container (min-width: 44rem) {
+  .pl-detail {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+}
+.pl-details:not(:has(> [data-lit])) > [data-selected],
+.pl-details > [data-lit] {
+  visibility: visible;
+}
+.pl-d-main {
+  display: grid;
+  align-content: start;
+  gap: var(--blk-s3);
+  min-width: 0;
+}
+.pl-d-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--blk-s3);
+  margin: 0;
+}
+.pl-d-expr {
+  font: 700 var(--blk-fs-body) var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.pl-d-note {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pl-d-facts {
+  align-content: start;
+  margin: 0;
+  font-size: var(--blk-fs-small);
+}
+.pl-bytes {
+  grid-template-columns: repeat(8, minmax(0, 2.75rem));
+}
+.pl-bytes > .blk-byte {
+  border-color: transparent;
+  background: var(--blk-neutral-tint);
+  font-size: var(--blk-fs-body);
+  line-height: 2.25rem;
+}
+/* One byte and how often it comes, in one cell: the count can only belong to the byte beside it. */
+.pl-bytes > [data-run] {
+  display: flex;
+  grid-column: span 2;
+  align-items: center;
+  justify-content: center;
+  gap: var(--blk-s2);
+}
+.pl-times {
+  font-size: var(--blk-fs-small);
+  color: var(--blk-neutral-ink);
+}
+.pl-bytes > [data-unknown] {
+  color: var(--blk-neutral-ink);
+}
+.pl-rest {
+  grid-column: span 4;
+  align-self: center;
+  padding-inline-start: var(--blk-s1);
+  white-space: nowrap;
+  font-size: var(--blk-fs-small);
+  color: var(--text-muted);
+}
+
+/* A byte the target cannot take. Underlined as well, so it does not depend on telling red apart. */
+.blk-payload :is(.blk-byte, .pl-sbyte, .pl-line-code)[data-bad] {
+  border-color: var(--blk-red);
+  background: var(--blk-red-pill);
+  font-weight: 700;
+  text-decoration: underline wavy var(--blk-red-ink) 1px;
+  text-underline-offset: 3px;
+  color: var(--text);
+}
+
+/* What the badchars lines found, whatever the view. */
+.pl-notes {
+  display: grid;
+  gap: var(--blk-s2);
+  margin: 0 var(--blk-pad) var(--blk-pad);
+  padding: 0;
+  list-style: none;
+}
+.blk-payload:has(> .pl-notes) > .pl-view {
+  padding-bottom: var(--blk-s3);
+}
+.pl-notes > li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: var(--blk-s2);
+}
+.pl-note-icon {
+  font-weight: 700;
+  text-align: center;
+}
+.pl-notes > [data-level='good'] > .pl-note-icon {
+  color: var(--blk-green-ink);
+}
+.pl-notes > [data-level='open'] {
+  color: var(--text-muted);
+}
+.pl-notes > [data-level='bad'] {
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-red-tint);
+  padding: var(--blk-s3);
+  font-weight: 600;
+}
+.pl-notes > [data-level='bad'] code {
+  background: var(--blk-hair);
+  color: var(--text);
+}
+.pl-notes > [data-level='bad'] > .pl-note-icon {
+  color: var(--blk-red-ink);
+}
+
+/* The stack view: the same strip cut into words (8 bytes, or 4 with word=4), one a row, as gdb prints memory. */
 .pl-hint {
-  margin: 0 0 0.75rem;
-  font-size: 0.8125rem;
+  margin: 0 0 var(--blk-s3);
+  font-size: var(--blk-fs-small);
   color: var(--text-muted);
 }
 .pl-stack {
   display: grid;
   grid-template-columns: max-content max-content max-content minmax(0, 1fr);
-  gap: 0.25rem 0.875rem;
-  font: 0.8125rem/1.5 var(--font-mono);
+  column-gap: var(--blk-s3);
+  font: var(--blk-fs-body) / 2.25rem var(--font-mono);
 }
 .pl-srow {
   display: grid;
@@ -308,135 +378,261 @@
 .pl-smeta {
   display: contents;
 }
-.pl-soff,
-.pl-srepeat {
+.pl-soff {
+  font-size: var(--blk-fs-small);
   color: var(--text-muted);
 }
 .pl-sbytes {
   display: flex;
-  gap: 2px;
+  align-self: stretch;
+}
+.pl-srow + .pl-srow > .pl-sbytes {
+  border-top: 1px solid var(--blk-hair);
 }
 .pl-sbyte {
-  min-width: 1.5rem;
-  border: 1px solid var(--card-border);
-  border-radius: 0.25rem;
-  background: var(--pl-cell);
-  text-align: center;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  background: var(--tint);
+  transition: background-color 0.2s;
 }
 .pl-sbyte[data-none] {
-  border-style: dashed;
-  background: transparent;
+  border-bottom: 1px dashed var(--text-muted);
+  background: none;
+  line-height: calc(2.25rem - 1px);
   color: var(--text-muted);
+}
+.pl-srow > .pl-sbytes:has(> [data-none]:first-child) {
+  border-top-color: transparent;
+}
+.pl-srow:first-child .pl-sbyte:first-child {
+  border-start-start-radius: var(--blk-r-cell);
+}
+.pl-srow:first-child .pl-sbyte:last-child {
+  border-start-end-radius: var(--blk-r-cell);
+}
+.pl-srow:last-child .pl-sbyte:first-child {
+  border-end-start-radius: var(--blk-r-cell);
+}
+.pl-srow:last-child .pl-sbyte:last-child {
+  border-end-end-radius: var(--blk-r-cell);
+}
+.pl-sq {
+  font-weight: 600;
 }
 .pl-sown {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  align-items: center;
+  gap: var(--blk-s1) var(--blk-s2);
   min-width: 0;
+  padding-block: var(--blk-s1);
 }
 .pl-chip {
-  max-width: 100%;
-  overflow: hidden;
-  border: 1px solid var(--card-border);
-  border-radius: 0.375rem;
-  background: var(--pl-cell);
-  padding-inline: 0.4rem;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: var(--tint);
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .pl-chip-mark {
-  border-color: transparent;
-  background: var(--primary-soft);
-  font-family: var(--font-sans);
-  font-weight: 600;
-  color: var(--primary-strong);
+  font: 600 var(--blk-fs-small) / 1.5 var(--font-sans);
+  color: var(--blk-gold-ink);
 }
 .pl-srepeat {
-  grid-column: 1 / -1;
-  padding-block: 0.125rem;
-  font-family: var(--font-sans);
+  grid-column: 2 / -1;
+  font: var(--blk-fs-small) / 2.25rem var(--font-sans);
+  color: var(--text-muted);
+}
+/* The piece under the pointer lights up in every place it is drawn. */
+.blk-payload :is(.pl-sbyte, .pl-chip)[data-lit]:not([data-bad]) {
+  background: var(--pill);
 }
 
 /* The pwntools view. */
-.pl-code-bar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 0.5rem;
-}
 .pl-code {
+  position: relative;
+}
+.pl-code > .blk-btn {
+  float: inline-end;
+  margin-inline-start: var(--blk-s3);
+}
+.pl-code > pre {
   margin: 0;
-  overflow-x: auto;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--pl-cell);
-  padding: 0.75rem 1rem;
-  font: 0.8125rem/1.7 var(--font-mono);
+  font: var(--blk-fs-small) / 1.75 var(--font-mono);
   color: var(--text);
 }
 .pl-comment {
-  color: var(--text-muted);
+  color: var(--blk-mono-muted);
 }
 
-/* Narrow cards (phones, the editor's preview). */
-@container (max-width: 38rem) {
-  .pl-tabs {
-    padding-inline: 0.75rem;
+/* A narrow card (a phone, the editor's preview): the strip runs down it, low offsets first, like the stack view. */
+@container (max-width: 34rem) {
+  .blk-payload > .blk-bar > .blk-actions {
+    margin-inline-start: 0;
   }
-  .pl-notes {
-    margin-inline: 0.75rem;
+
+  .pl-scroll {
+    overflow: visible;
+    mask-image: none;
+    animation: none;
   }
-  .pl-view {
-    padding: 0.75rem;
+  .pl-strip {
+    grid-template: var(--rows) auto / fit-content(6rem) minmax(0, 1fr);
+    column-gap: var(--blk-s2);
   }
-  /* Offset, expression and length on one line; bytes and note get lines of their own. */
-  .pl-rows {
-    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  .pl-seg,
+  .pl-tail {
+    grid-area: var(--a) / 2 / var(--b) / 3;
   }
-  .pl-r-len {
-    grid-area: 1 / 3;
+  .pl-seg + .pl-seg {
+    border-block-start: 1px solid var(--blk-hair);
+    border-inline-start: 0;
   }
-  .pl-r-bytes {
-    grid-area: 2 / 1 / auto / -1;
+  .pl-seg:first-child {
+    border-start-end-radius: var(--blk-r-panel);
+    border-end-start-radius: 0;
   }
-  .pl-r-note {
-    grid-area: 3 / 1 / auto / -1;
+  .pl-seg:not(:has(+ .pl-seg, + .pl-tail)),
+  .pl-tail {
+    border-start-end-radius: 0;
+    border-end-start-radius: var(--blk-r-panel);
   }
-  .pl-r-note:empty {
-    display: none;
+  .pl-seg:first-child:not(:has(+ .pl-seg, + .pl-tail)) {
+    border-radius: var(--blk-r-panel);
   }
+  .pl-tail {
+    border-block-start-width: 0;
+    border-inline-start-width: 1px;
+  }
+  .pl-seg-note {
+    display: block;
+  }
+  .pl-at,
+  .pl-at[data-end] {
+    display: block;
+    grid-area: var(--a) / 1 / span 1 / 2;
+    justify-self: stretch;
+    border-top: 1px solid var(--blk-hair);
+    padding: var(--blk-s1) 0 var(--blk-s2);
+    text-align: start;
+  }
+  .pl-at::before {
+    content: none;
+  }
+  .pl-at[data-mark] {
+    border-top-color: var(--blk-ring);
+  }
+
+  .pl-details,
+  .pl-code {
+    padding-inline: var(--blk-s3);
+  }
+  .pl-bytes > .blk-byte {
+    font-size: var(--blk-fs-small);
+    line-height: 2rem;
+  }
+  .pl-bytes > [data-run] {
+    gap: var(--blk-s1);
+  }
+
   .pl-stack {
     grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--blk-s2);
+    font-size: var(--blk-fs-small);
+  }
+  .pl-sbyte {
+    flex: 0 1 2rem;
+    min-width: 0;
   }
   .pl-smeta {
     display: flex;
     flex-wrap: wrap;
     grid-column: 2;
     align-items: center;
-    gap: 0.25rem 0.625rem;
-    margin-bottom: 0.25rem;
+    gap: 0 var(--blk-s2);
+    margin-bottom: var(--blk-s3);
+    line-height: 1.75rem;
   }
-  .pl-smeta:not(:has(.pl-sq:not(:empty), .pl-chip)) {
+  .pl-sq:empty {
     display: none;
+  }
+  .pl-chip {
+    padding-inline: var(--blk-s1);
+    font-size: var(--blk-fs-label);
+  }
+  /* The rows stand apart here, so each is rounded by itself. */
+  .pl-stack > .pl-srow > .pl-sbytes {
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--blk-r-cell);
+  }
+  .pl-smeta:not(:has(.pl-sq:not(:empty), .pl-chip, .pl-chip-mark)) {
+    display: none;
+  }
+
+  /* The button goes under the code, which needs the width. */
+  .pl-code {
+    display: flex;
+    flex-direction: column;
+  }
+  .pl-code > .blk-btn {
+    order: 1;
+    align-self: end;
+  }
+  /* A comment explains its line, so it may not be off screen: it goes above the code. */
+  .pl-line {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    min-height: 1lh;
+  }
+  .pl-gap {
+    display: none;
+  }
+  .pl-comment {
+    order: -1;
+    white-space: pre-wrap;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pl-tab,
-  .pl-rows > li {
+  .pl-seg,
+  .pl-sbyte {
     transition: none;
   }
 }
-/* On paper nothing scrolls: long code wraps. A ribbon too long for the page ends at the card's edge, and the rows under it list every piece. */
-@media print {
-  .pl-code-bar {
+/* Nothing can switch views or pick a piece without JavaScript or on paper, so everything shows, one after the other. */
+@media (scripting: none), print {
+  .blk-payload > .pl-view {
+    display: block;
+  }
+  .pl-more,
+  .pl-code > .blk-btn {
     display: none;
   }
-  .pl-ribbon-scroll {
-    overflow: visible;
+  .pl-seg {
+    cursor: auto;
   }
-  .pl-code {
-    overflow: visible;
+  .pl-seg:is([data-selected], [data-lit]) {
+    outline: 0;
+  }
+  .pl-details {
+    gap: var(--blk-s3);
+  }
+  .pl-details > .pl-detail {
+    grid-area: auto;
+    visibility: visible;
+  }
+  .pl-detail + .pl-detail {
+    border-top: 1px solid var(--blk-hair);
+    padding-top: var(--blk-s3);
+  }
+}
+/* On paper nothing scrolls: long code wraps. A strip too long for the page ends at the card's edge, and the rows under it list every piece. */
+@media print {
+  .pl-code > pre {
     white-space: pre-wrap;
   }
 }

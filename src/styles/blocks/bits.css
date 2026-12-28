@@ -1,29 +1,114 @@
 /* ---------------------------------------------------------------------------
- * ```bits: one byte, a cell per bit, and the XOR that flips them
+ * ```bits: a byte before and after, and the eight bits that make the difference
  * (src/lib/blocks/bits.ts, src/scripts/bits.ts).
  * ------------------------------------------------------------------------ */
 .bt-body {
+  /* The byte is the hero of this card and has little beside it, so it goes past --blk-fs-hero. */
+  --bt-hex: 3rem;
+  --bt-mean: 1.125rem;
+  --bt-digit: 2.25rem;
   display: grid;
-  gap: 0.875rem;
-  padding: 1rem;
+  gap: var(--blk-s5);
+  padding: var(--blk-s2) var(--blk-pad) var(--blk-pad);
 }
 .bt-body > * {
   min-width: 0;
 }
-/* Two nibbles with a little air between them, where the two hex digits split the byte. */
+
+/* The hint and the reset button take turns in one place, so the title never moves. */
+.bt-act {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+}
+.bt-act > * {
+  grid-area: 1 / 1;
+}
+.bt-hint {
+  font-family: var(--font-sans);
+}
+.blk-bits[data-now] .bt-hint {
+  visibility: hidden;
+}
+
+/* Before, arrow, after: the hex on one line across the three, what each means under it. */
+.bt-eq {
+  display: grid;
+  grid-template: repeat(3, auto) / minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: var(--blk-s4);
+  width: 100%;
+  max-width: 35rem;
+  margin-inline: auto;
+}
+.bt-side {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  text-align: center;
+}
+.bt-label {
+  font-size: var(--blk-fs-label);
+  color: var(--text-muted);
+}
+.bt-side > .bt-hex {
+  font: 700 var(--bt-hex) / 1.25 var(--font-mono);
+}
+.bt-arrow {
+  grid-row: 2;
+  align-self: center;
+  width: 3.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Until a bit differs there is no after: the right side is the byte again, and waits. */
+.bt-arrow,
+.bt-side[data-row='result'] > .bt-hex {
+  color: var(--text-muted);
+  transition: color 0.2s;
+}
+.bt-body:has([data-flipped]) :is(.bt-arrow, .bt-side[data-row='result'] > .bt-hex) {
+  color: var(--blk-gold-ink);
+}
+/* All the names lie in one cell, on top of each other; only the one in .bt-name is seen. */
+.bt-mean,
+.bt-names {
+  display: grid;
+}
+.bt-mean {
+  min-height: 1lh;
+  font-size: var(--bt-mean);
+  line-height: 1.6;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.bt-mean > *,
+.bt-names > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.bt-names {
+  visibility: hidden;
+}
+
+/* Two nibbles with air between them, where the two hex digits split the byte. */
 .bt-cells {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 0.25rem repeat(4, minmax(0, 1fr));
-  gap: 0.25rem;
-  max-width: 24rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) var(--blk-s3) repeat(4, minmax(0, 1fr));
+  gap: var(--blk-s2);
 }
+/* A tile is a button, with the ground and the outline of every other button. */
 .bt-bit {
   display: grid;
+  gap: var(--blk-s1);
   justify-items: center;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding: 0.25rem 0 0.375rem;
+  border: 1px solid var(--blk-hair);
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-tile);
+  padding-block: var(--blk-s3);
   font-family: var(--font-mono);
   color: var(--text);
   cursor: pointer;
@@ -36,106 +121,167 @@
   grid-column: 6;
 }
 .bt-no {
-  font-size: 0.6875rem;
+  position: relative;
+  font-size: var(--blk-fs-label);
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--blk-mono-muted);
 }
 .bt-digit {
-  font-size: 1.375rem;
+  font-size: var(--bt-digit);
   font-weight: 700;
   line-height: 1.25;
 }
 /* A 0 steps back, so the 1s of the byte read at a glance. */
 .bt-bit[aria-pressed='false'] .bt-digit {
-  color: var(--text-muted);
+  color: var(--blk-mono-muted);
 }
-.bt-bit:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+/* Not on touch, where the last tile tapped would stay gold. */
+@media (hover: hover) {
+  .bt-bit:hover {
+    border-color: var(--blk-ring);
+    background: var(--blk-gold-tint);
+  }
 }
 .bt-bit:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--blk-ring);
   outline-offset: 2px;
 }
-/* A bit that differs from the byte the block was given: red, as what a step wrote is in a memory diagram. */
+/* A bit that differs from the byte the block was given: filled, and marked with the way it went. */
 .bt-bit[data-flipped] {
-  border-color: var(--blk-red);
-  background: color-mix(in oklch, var(--blk-red) 14%, var(--card-bg));
+  border-color: transparent;
+  background: var(--blk-red-tint);
 }
-.bt-bit[data-flipped] .bt-digit {
+@media (hover: hover) {
+  .bt-bit[data-flipped]:hover {
+    border-color: var(--blk-ring);
+  }
+}
+.bt-bit[data-flipped] .bt-no,
+.bt-bit[data-flipped][aria-pressed='false'] .bt-digit {
   color: var(--blk-red-ink);
 }
+.bt-bit[data-flipped] .bt-no::after {
+  position: absolute;
+  inset-inline-start: calc(100% + 0.125rem);
+  font-weight: 700;
+  content: '↑';
+}
+.bt-bit[data-flipped][aria-pressed='false'] .bt-no::after {
+  content: '↓';
+}
 
-/* The sum, one row per operand: label, binary, hex, and what the value means. */
-.bt-out {
-  display: grid;
-  grid-template-columns: repeat(3, max-content) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  font-size: 0.875rem;
-}
-.bt-row {
-  display: contents;
-}
-/* Named, so every row starts in the first column even when the name before it is not there. */
-.bt-label {
-  grid-column: 1;
-  font-size: 0.8125rem;
-  white-space: nowrap;
+/* The sum in binary, and the mask as C would write it: quiet, for whoever wants to check. */
+.bt-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--blk-s2) var(--blk-s4);
   color: var(--text-muted);
 }
+.bt-bins {
+  display: flex;
+  gap: var(--blk-s3);
+}
 .bt-bin,
-.bt-hex {
-  font: 0.875rem/1.5 var(--font-mono);
+.bt-op {
+  font: 1rem/1.75 var(--font-mono);
+}
+.bt-bin {
+  color: var(--blk-neutral-ink);
 }
 .bt-bin > b {
   font-weight: 700;
   color: var(--blk-red-ink);
 }
-.bt-row[data-row='value'] > :is(.bt-bin, .bt-hex) {
-  color: var(--text-muted);
+.bt-mask {
+  display: flex;
+  align-items: center;
+  gap: var(--blk-s2);
+  min-height: 1.75rem;
+  font: var(--blk-fs-small) / 1.5 var(--font-mono);
 }
-.bt-row[data-row='result'] > .bt-hex {
-  font-weight: 700;
-  color: var(--blk-gold-ink);
+.bt-mask > .bt-hex {
+  font: inherit;
+  color: var(--blk-neutral-ink);
 }
-.bt-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.bt-mask > .bt-name:empty {
+  display: none;
 }
 .bt-note {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--blk-fs-small);
   font-weight: 600;
   color: var(--blk-red-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bt-bit {
+  .bt-bit,
+  .bt-arrow,
+  .bt-side > .bt-hex {
     transition: none;
   }
 }
-/* Only the script can flip a bit. Without it a cell is a digit in a box, and does not pretend to be more. */
+/* Only the script can flip a bit. Without it a tile is a digit on a ground, and does not pretend to be more. */
 @media (scripting: none) {
   .bt-bit {
+    border-color: transparent;
     pointer-events: none;
   }
+  .bt-hint,
+  .bt-names {
+    display: none;
+  }
 }
-/* Narrow cards: the same inset as the title bar, and on a small phone the name goes under its row. */
+@media print {
+  .bt-hint,
+  .bt-names {
+    display: none;
+  }
+}
+/* Narrow cards: smaller, and the sum on three lines with its digits in columns. */
 @container (max-width: 34rem) {
   .bt-body {
-    padding: 0.75rem;
+    --bt-hex: 1.75rem;
+    --bt-mean: var(--blk-fs-small);
+    --bt-digit: 1.5rem;
+    gap: var(--blk-s4);
   }
-}
-@container (max-width: 21rem) {
-  .bt-out {
+  .bt-eq {
+    column-gap: var(--blk-s2);
+  }
+  .bt-arrow {
+    width: 1.75rem;
+  }
+  .bt-cells {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) 0.125rem repeat(4, minmax(0, 1fr));
+    gap: var(--blk-s1);
+  }
+  .bt-bit {
+    border-radius: var(--blk-r-cell);
+    padding-block: var(--blk-s2);
+  }
+  .bt-sum {
+    display: grid;
     grid-template-columns: repeat(2, max-content) minmax(0, 1fr);
+    gap: 0 var(--blk-s2);
   }
-  .bt-name {
-    grid-column: 2 / -1;
+  .bt-bins {
+    display: contents;
   }
-  .bt-name:empty {
-    display: none;
+  .bt-op {
+    grid-column: 1;
+  }
+  .bt-bin {
+    grid-column: 2;
+  }
+  .bt-mask {
+    grid-area: 2 / 3;
+    justify-content: end;
+  }
+  .bt-note {
+    grid-column: 1 / -1;
+    margin-top: var(--blk-s2);
   }
 }

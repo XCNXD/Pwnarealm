@@ -3,22 +3,30 @@
  *
  * The card carries the byte in `data-value`, the state it starts in in `data-start` and, when the
  * author set one, the most bits that may differ in `data-flips`. What the reader has made of the
- * byte is kept in `data-now`. The names the author gave to values wait, hidden, in `.bt-names`.
+ * byte is kept in `data-now`, which is not there before the first press: bits.css shows the hint until
+ * then. The names the author gave to values wait, unseen, in `.bt-names`.
+ *
+ * A card with an id (`data-id`) sends `CHANGE` after every click, reset included, with the byte
+ * as it now is. <pwn-graph> (src/scripts/graph.ts) listens for it on the document.
  */
-import { BITS, bitsOf, char, has, hex, shift } from '../lib/blocks/bits.ts';
+import { BITS, CHANGE, bitsOf, char, has, hex, shift } from '../lib/blocks/bits.ts';
+import type { BitsChange } from '../lib/blocks/bits.ts';
 
 const code = (text: string) => (text ? [Object.assign(document.createElement('code'), { textContent: text })] : []);
 
-/** One row of the sum, written the way the block drew it: the bits of `mask` set apart. */
-function write(card: HTMLElement, kind: string, byte: number, mask: number, meaning: Node[]) {
-  const row = card.querySelector(`[data-row="${kind}"]`)!;
+/** A byte in binary, written the way the block drew it: the bits of `mask` set apart. */
+function binary(card: HTMLElement, kind: string, byte: number, mask: number) {
   const digits = BITS.map((bit) => {
     const digit = has(byte, bit) ? '1' : '0';
     return has(mask, bit) ? Object.assign(document.createElement('b'), { textContent: digit }) : digit;
   });
-  row.querySelector('.bt-bin')!.replaceChildren(...digits);
-  row.querySelector('.bt-hex')!.textContent = hex(byte);
-  row.querySelector('.bt-name')!.replaceChildren(...meaning);
+  card.querySelector(`.bt-bin[data-row="${kind}"]`)!.replaceChildren(...digits);
+}
+
+/** A byte in hex and what it means, in the part of the card that shows both. */
+function write(part: Element, byte: number, meaning: Node[]) {
+  part.querySelector('.bt-hex')!.textContent = hex(byte);
+  part.querySelector('.bt-name')!.replaceChildren(...meaning);
 }
 
 function show(card: HTMLElement, value: number, now: number) {
@@ -30,8 +38,10 @@ function show(card: HTMLElement, value: number, now: number) {
     cell.querySelector('.bt-digit')!.textContent = has(now, bit) ? '1' : '0';
   }
   const name = card.querySelector(`.bt-names [data-byte="${now}"]`);
-  write(card, 'mask', mask, mask, code(shift(mask)));
-  write(card, 'result', now, mask, name ? [...name.cloneNode(true).childNodes] : code(char(now)));
+  write(card.querySelector('.bt-side[data-row="result"]')!, now, name ? [...name.cloneNode(true).childNodes] : code(char(now)));
+  write(card.querySelector('.bt-mask')!, mask, code(shift(mask)));
+  binary(card, 'mask', mask, mask);
+  binary(card, 'result', now, mask);
 }
 
 // Delegated: the editor's preview replaces the block's HTML on every keystroke.
@@ -58,4 +68,6 @@ document.addEventListener('click', (event) => {
   const note = card.querySelector<HTMLElement>('.bt-note');
   if (note) note.hidden = !refused;
   card.querySelector<HTMLButtonElement>('[data-bt-reset]')!.disabled = next === start;
+  const { id } = card.dataset;
+  if (id) card.dispatchEvent(new CustomEvent<BitsChange>(CHANGE, { bubbles: true, detail: { id, value, now: next } }));
 });

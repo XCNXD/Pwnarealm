@@ -111,19 +111,20 @@ function parse(source: string) {
 }
 
 /** The pieces `<pwn-solve>` looks for; challenge.ts builds its flag form from the same ones. */
-export const solvedBadge = () => h('span', { className: ['pr-done'] }, 'ผ่านแล้ว');
-
-export const controls = (submit: string) =>
+export const controls = (submit: string, explanation?: Hast | false) => [
+  h('button', { type: 'submit', className: ['blk-btn', 'blk-btn-solid'] }, submit),
   h(
     'div',
     { className: ['pr-row'] },
-    h('button', { type: 'submit', className: ['blk-btn', 'pr-submit'] }, submit),
-    h('button', { type: 'button', className: ['blk-btn'], dataReset: true, hidden: true }, 'ทำใหม่'),
-  );
-
-/** Where the verdict appears; a live region, so a screen reader says it without moving focus. */
-export const output = (...after: (Hast | false)[]) =>
-  h('div', { className: ['pr-out'], ariaLive: 'polite' }, h('p', { className: ['pr-result'] }), after);
+    h(
+      'div',
+      { className: ['pr-out'], ariaLive: 'polite' },
+      h('p', { className: ['pr-result'] }),
+      explanation,
+    ),
+    h('button', { type: 'button', className: ['blk-btn', 'blk-btn-text'], dataReset: true, hidden: true }, 'ทำใหม่'),
+  ),
+];
 
 export function render(source: string, meta: Meta, page: Page): Hast {
   const { id, named, top, question, options, answers, why } = parse(source);
@@ -155,7 +156,6 @@ export function render(source: string, meta: Meta, page: Page): Hast {
           ...(option.right && { dataRight: true }),
         }),
         h('span', {}, inline(option.text)),
-        // Kept out of sight here; the script copies it into the verdict when this option is picked.
         option.feedback && h('span', { className: ['qz-feedback'], hidden: true }, inline(option.feedback)),
       ),
     ),
@@ -172,7 +172,12 @@ export function render(source: string, meta: Meta, page: Page): Hast {
   });
 
   return card(
-    { kind: 'quiz', title: meta.title ?? 'คำถามทบทวน', actions: [solvedBadge()], props: { id: anchor } },
+    {
+      kind: 'quiz',
+      title: meta.title ?? 'คำถามทบทวน',
+      actions: [h('span', { className: ['pr-done'] }, 'ผ่านแล้ว')],
+      props: { id: anchor },
+    },
     h(
       'pwn-solve',
       { dataKey: id },
@@ -182,9 +187,11 @@ export function render(source: string, meta: Meta, page: Page): Hast {
         // would otherwise reload the page with the answer in its address.
         { className: ['pr-body'], method: 'dialog', ...(answers.length > 0 && { dataAnswers: answers.map(sha256).join(' ') }) },
         h('div', { className: ['qz-question'], id: label }, question.map((line) => h('p', {}, inline(line.text)))),
-        answers.length ? typed : choices,
-        controls('ตรวจคำตอบ'),
-        output(why.length > 0 && h('div', { className: ['qz-why'], hidden: true }, why.map((line) => h('p', {}, inline(line))))),
+        answers.length ? [typed, h('p', { className: ['qz-answer', 'blk-mono'] })] : choices,
+        controls(
+          'ตรวจคำตอบ',
+          why.length > 0 && h('div', { className: ['qz-why'], hidden: true }, why.map((line) => h('p', {}, inline(line)))),
+        ),
       ),
     ),
   );

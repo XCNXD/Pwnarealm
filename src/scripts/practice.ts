@@ -47,6 +47,10 @@ async function sha256(text: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Only the current document knows a typed quiz answer. A preview may replace its element,
+// but a reload starts afresh. Never keep a flag or write an answer to browser storage.
+const typedAnswers = new Map<string, { hashes: string; text: string }>();
+
 class PwnSolve extends HTMLElement {
   constructor() {
     super();
@@ -61,7 +65,6 @@ class PwnSolve extends HTMLElement {
     });
     // A new try: the verdict on the last one no longer describes what is on screen.
     this.addEventListener('input', () => {
-      this.grade([]);
       this.say('', '');
     });
   }
@@ -85,7 +88,6 @@ class PwnSolve extends HTMLElement {
     const form = this.querySelector('form')!;
     const reset = this.querySelector<HTMLElement>('[data-reset]')!;
     const why = this.querySelector<HTMLElement>('.qz-why');
-    const options = [...form.querySelectorAll<HTMLInputElement>('.qz-option input')];
     // The submit button is about to hide; a keyboard user must not be thrown back to the top of the page.
     const focused = this.contains(document.activeElement);
 
@@ -93,48 +95,68 @@ class PwnSolve extends HTMLElement {
     reset.hidden = !solved;
     if (why) why.hidden = !solved;
     if (!solved) form.reset();
-    for (const input of form.querySelectorAll('input')) input.disabled = solved;
-    // The typed answer is known only as a hash, but the right options can be shown again.
-    if (solved) for (const option of options) option.checked = 'right' in option.dataset;
-    const picked = options.filter((option) => option.checked);
-    this.grade(picked);
-    this.say(solved ? 'right' : '', solved ? 'ถูกต้อง' : '', picked);
+    for (const input of form.querySelectorAll('input')) {
+      input.disabled = solved;
+      // The right options can be shown even after a reload.
+      if (solved && input.type !== 'text') input.checked = 'right' in input.dataset;
+    }
+    const answer = form.querySelector('.qz-answer');
+    if (answer) {
+      if (!solved) typedAnswers.delete(this.key);
+      const accepted = typedAnswers.get(this.key);
+      answer.textContent = accepted && accepted.hashes === form.dataset.answers ? accepted.text : '';
+    }
+    this.say(solved ? 'right' : '', solved ? 'ถูกต้อง' : '');
     if (solved && focused) reset.focus();
   }
 
-  /** Colours the given options right or wrong and takes the colour off every other one. */
-  grade(picked: HTMLInputElement[]) {
-    for (const label of this.querySelectorAll<HTMLElement>('[data-mark]')) delete label.dataset.mark;
-    for (const option of picked) option.closest('label')!.dataset.mark = 'right' in option.dataset ? 'right' : 'wrong';
-  }
-
-  /** The verdict, followed by what the author wrote about each of the given options. */
-  say(state: string, verdict: string, about: HTMLInputElement[] = []) {
-    const notes = about.flatMap((option) => {
-      const note = option.closest('label')!.querySelector('.qz-feedback')?.cloneNode(true) as HTMLElement | undefined;
-      if (!note) return [];
-      note.hidden = false;
-      return [note];
-    });
+  /** Each note stays with its option, even if only part of a multiple choice answer is right.
+   * Also announce the notes with the verdict, without duplicating their markup or links. */
+  say(state: '' | 'right' | 'wrong', verdict: string) {
     this.dataset.state = state;
-    this.querySelector('.pr-result')!.replaceChildren(verdict, ...notes);
+    let feedback = '';
+    for (const option of this.querySelectorAll<HTMLInputElement>('.qz-option input')) {
+      const label = option.closest('label')!;
+      const marked = state !== '' && option.checked;
+      if (marked) label.dataset.mark = 'right' in option.dataset ? 'right' : 'wrong';
+      else delete label.dataset.mark;
+      const note = label.querySelector<HTMLElement>('.qz-feedback');
+      if (!note) continue;
+      note.hidden = !marked;
+      if (marked) feedback += ` ${note.textContent}`;
+    }
+
+    const result = this.querySelector('.pr-result')!;
+    // A solved quiz already says so in the title bar.
+    result.classList.toggle('sr-only', state === 'right' && !this.querySelector('[data-flag]'));
+    result.textContent = verdict;
+    if (feedback) {
+      const words = document.createElement('span');
+      words.className = 'sr-only';
+      words.textContent = feedback;
+      result.append(words);
+    }
   }
 
   async check() {
     const form = this.querySelector('form')!;
     const field = form.querySelector<HTMLInputElement>('.pr-input');
     const options = [...form.querySelectorAll<HTMLInputElement>('.qz-option input')];
-    const picked = options.filter((option) => option.checked);
-    if (field ? !field.value.trim() : !picked.length) return this.say('', field ? 'พิมพ์คำตอบก่อน' : 'เลือกคำตอบก่อน');
+    if (field ? !field.value.trim() : !options.some((option) => option.checked)) {
+      return this.say('', field ? 'พิมพ์คำตอบก่อน' : 'เลือกคำตอบก่อน');
+    }
     // Browsers hash only on https and localhost; a phone opening the dev server by IP gets neither.
     if (field && !crypto.subtle) return this.say('', 'ตรวจคำตอบได้เฉพาะบน https หรือ localhost');
 
-    this.grade(picked);
-    const right = field
-      ? await this.accepts(form, field.value)
+    const typed = field?.value;
+    const right = typed !== undefined
+      ? await this.accepts(form, typed)
       : options.every((option) => option.checked === 'right' in option.dataset);
-    if (right) return mark('solved', this.key, true);
-    this.say('wrong', 'ยังไม่ใช่', picked);
+    if (right) {
+      if (typed && form.dataset.answers) typedAnswers.set(this.key, { hashes: form.dataset.answers, text: typed });
+      return mark('solved', this.key, true);
+    }
+    this.say('wrong', 'ยังไม่ใช่');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.animate({ transform: ['none', 'translateX(-6px)', 'translateX(6px)', 'translateX(-3px)', 'none'] }, 300);
     }
@@ -264,6 +286,7 @@ async function importProgress(input: HTMLInputElement) {
 function resetProgress(button: Element) {
   if (!confirm('ล้างบทที่อ่านแล้วและโจทย์ที่ทำแล้วทั้งหมดในเบราว์เซอร์นี้ใช่ไหม ย้อนกลับไม่ได้')) return;
   removeItem(STORE);
+  typedAnswers.clear();
   refresh();
   tell(button, 'ล้างแล้ว');
 }

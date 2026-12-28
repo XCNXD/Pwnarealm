@@ -17,7 +17,8 @@ import { BlockError, card, copyButton, h, inline, own, scrollable, takeColor, ty
  *   // comment
  *
  * The same description gives three views (pieces, stack rows, pwntools code), so the picture and
- * the code a reader copies can never disagree. `word=4` after the language makes the stack rows
+ * the code a reader copies can never disagree. The pieces are one strip, across a wide card and down
+ * a narrow one, with a panel about the piece the reader is on. `word=4` after the language makes the stack rows
  * 4 bytes wide, as a 32-bit program has them.
  */
 
@@ -51,11 +52,24 @@ const VIEWS = [
   ['stack', 'บน stack'],
   ['code', 'pwntools'],
 ] as const;
-/** Narrowest a ribbon segment may get, in rem: room for a short expression such as p64(win). */
-const SEGMENT_REM = 5;
-const TAIL_REM = 3;
-/** Byte entries one row of the piece list shows before it is cut. */
-const MAX_ENTRIES = 12;
+/** Characters of an expression that fit on one line of a segment at its narrowest; a longer one wraps. */
+const SEGMENT_CHARS = 14;
+/** Width of a character of the code font, in em, and the padding of a segment, in rem. */
+const CHAR_EM = 0.6;
+const SEGMENT_PAD = 1.625;
+/** Narrowest room in rem for: what is not written yet, an offset, the name of a mark (it wraps after that). */
+const TAIL_REM = 7;
+const OFFSET_REM = 3.25;
+const NAME_REM = 7;
+/** Expressions are drawn at 1.5rem where every segment then still fits a card of 44rem (payload.css). */
+const LARGE_REM = 1.5;
+const LARGE_ROOM = 41.5;
+/** Height in rem of the longest piece when the strip runs down a narrow card. The others follow its scale. */
+const TALLEST_REM = 8;
+/** Bytes in one row of the panel. A piece no longer than that is written out in full. */
+const PANEL_ROW = 8;
+/** Cells that `… อีก 64 byte` takes the place of. */
+const REST_CELLS = 4;
 /** Comments in the generated code line up, unless one long line would push them all off screen. */
 const MAX_ALIGN = 44;
 
@@ -80,6 +94,8 @@ interface Atom {
   code: string;
   /** Goes into the comment of the generated line. */
   remark?: string;
+  /** The number that p16, p32 or p64 turned into bytes, as hex. */
+  packed?: string;
 }
 interface Piece extends Atom {
   index: number;
@@ -263,7 +279,7 @@ function call(cur: Cursor, scope: Scope, name: string): Atom {
   const unit = Array.from({ length: size }, (_, i) => Number((unsigned >> BigInt(i * 8)) & 0xffn));
   // pwntools packs unsigned by default; masking gives the two's complement bytes on every version.
   const code = value < 0n ? `${name}((${inner}) & 0x${((1n << bits) - 1n).toString(16)})` : `${name}(${inner})`;
-  return { unit, size, code };
+  return { unit, size, code, packed: size > 1 ? `0x${unsigned.toString(16)}` : undefined };
 }
 
 function atom(cur: Cursor, scope: Scope): Atom {
@@ -432,148 +448,191 @@ function python(p: Payload): CodeLine[] {
   return lines;
 }
 
-function pythonText(p: Payload): string {
-  return python(p)
-    .map((line) => line.code + line.comment)
-    .join('\n');
-}
-
 /** A shell command that prints the bytes, for `./chall < <(…)` or a pipe. Only for a payload with no unknown byte. */
 function oneLiner(p: Payload): string {
   const parts = p.pieces.map((piece) => pyBytes(piece.unit as number[], true) + (piece.repeat > 1 ? `*${piece.repeat}` : ''));
   return `python3 -c 'import sys; sys.stdout.buffer.write(${parts.join(' + ')})'`;
 }
 
+/** A note without its links: a segment is a button, and holds nothing else that can be pressed. */
+const unlinked = (note: string): Hast[] => inline(note).flatMap((node) => (node.tagName === 'a' ? (node.children ?? []) : node));
+
 /**
- * The payload as one bar. A CSS grid with a line at every piece boundary and every mark:
- * columns are proportional to their bytes but never narrower than readable, and because marks
- * and offsets sit on the same grid lines as the segments they stay exact after that distortion.
+ * The piece the panel opens on: the first one with a byte the target cannot take, or else the one
+ * the others lead up to, which lies at the furthest mark or at the end.
  */
-function ribbon(p: Payload): Hast {
-  const span = Math.max(p.bytes.length, ...p.marks.map((mark) => mark.offset));
+function openOn(p: Payload): Piece {
+  const furthest = Math.max(-1, ...p.marks.map((mark) => mark.offset).filter((offset) => offset < p.bytes.length));
+  return p.pieces.find((piece) => piece.bad) ?? p.owner.at(furthest)!;
+}
+
+/**
+ * The payload as one strip of joined segments: a CSS grid with a line at every piece boundary and
+ * every mark. Columns are proportional to their bytes but never narrower than readable, and because
+ * the offsets under the strip sit on the same grid lines as the segments they stay exact after that
+ * distortion. An offset and the name of its mark keep to the column they open, so no two can overlap.
+ *
+ * Each part carries only its grid lines (--a, --b); payload.css reads them as columns, or on a
+ * narrow card as rows, with the offsets at the left and heights that follow the bytes.
+ */
+function strip(p: Payload): Hast {
+  const total = p.bytes.length;
+  const span = Math.max(total, ...p.marks.map((mark) => mark.offset));
   const ends = p.pieces.map((piece) => piece.offset + piece.length);
   const stops = [...new Set([0, span, ...ends, ...p.marks.map((mark) => mark.offset)])].sort((a, b) => a - b);
   const lineAt = (offset: number) => stops.indexOf(offset) + 1;
+  const namesAt = (offset: number) => p.marks.filter((mark) => mark.offset === offset).map((mark) => mark.label);
+  const selected = openOn(p);
 
-  const narrowest = stops.slice(1).map((_, i) => {
+  // The narrowest each column may get: `em` of it grows with the expressions, `rem` does not.
+  const columns = stops.slice(1).map((stop, i) => {
     // No owner: the unwritten room between the end of the payload and a mark beyond it.
     const piece = p.owner[stops[i]] as Piece | undefined;
-    const shares = piece ? lineAt(piece.offset + piece.length) - lineAt(piece.offset) : stops.length - lineAt(p.bytes.length);
-    return (piece ? SEGMENT_REM : TAIL_REM) / shares;
+    const shares = piece ? lineAt(piece.offset + piece.length) - lineAt(piece.offset) : stops.length - lineAt(total);
+    const longest = Math.max(0, ...namesAt(stops[i]).map((name) => name.length));
+    return {
+      em: piece ? (Math.min(piece.expr.length, SEGMENT_CHARS) * CHAR_EM) / shares : 0,
+      rem: (piece ? SEGMENT_PAD : TAIL_REM) / shares,
+      // The last column also holds the offset of the very end.
+      label: Math.max(OFFSET_REM, Math.min(longest * 0.5 + 0.75, NAME_REM)) + (stop === span ? OFFSET_REM : 0),
+      bytes: stop - stops[i],
+    };
   });
-  const columns = narrowest.map((rem, i) => `minmax(${+rem.toFixed(3)}rem, ${stops[i + 1] - stops[i]}fr)`);
-
-  // Where a mark ends up, 0..1 across the ribbon. On a wide card that follows the bytes, on a phone
-  // every column is at its narrowest; halfway between the two is a fair guess for both.
-  const narrowestTotal = narrowest.reduce((a, b) => a + b);
-  const across = (mark: Mark) =>
-    (mark.offset / span + narrowest.slice(0, lineAt(mark.offset) - 1).reduce((a, b) => a + b, 0) / narrowestTotal) / 2;
-  // Every label has a lane of its own, so no two can overlap whatever the widths turn out to be.
-  // A mark in the second half puts its label to the left of its tick, where there is room. Within
-  // each side the outermost mark takes the top lane, which keeps ticks from crossing labels.
-  const left = p.marks.filter((mark) => across(mark) > 0.5).sort((a, b) => b.offset - a.offset);
-  const right = p.marks.filter((mark) => across(mark) <= 0.5).sort((a, b) => a.offset - b.offset);
-  const lanes = p.marks.length;
-  const marks = [...left, ...right].map((mark, lane) => {
-    const line = lineAt(mark.offset);
-    const side = lane < left.length ? 'end' : 'start';
-    const columnsOf = side === 'end' ? `1 / ${lanes + 1} / ${line}` : `${line} / ${lanes + 1} / -1`;
-    return h(
-      'span',
-      { className: ['pl-mark'], dataSide: side, style: `grid-area: ${lane + 1} / ${columnsOf}` },
-      // The title is for a label too long for the room beside its tick.
-      h(
-        'span',
-        { className: ['pl-mark-label'], title: `${mark.label} ${at(mark.offset)}` },
-        mark.label,
-        h('span', { className: ['pl-mark-off'] }, at(mark.offset)),
-      ),
-    );
-  });
+  const large =
+    p.pieces.every((piece) => piece.expr.length <= SEGMENT_CHARS) &&
+    columns.reduce((sum, { em, rem, label }) => sum + Math.max(em * LARGE_REM + rem, label), 0) <= LARGE_ROOM;
+  const round = (value: number) => +value.toFixed(3);
+  const cols = columns.map(({ em, rem, label, bytes }) => `minmax(max(${round(em)}em + ${round(rem)}rem, ${round(label)}rem), ${bytes}fr)`);
+  const tallest = Math.max(...p.pieces.map((piece) => piece.length));
+  // The room after the end may be far longer than any piece; it says no more for being taller.
+  const rows = columns.map(({ bytes }) => `minmax(${round(Math.min(bytes / tallest, 1) * TALLEST_REM)}rem, auto)`);
 
   const segments = p.pieces.map((piece) =>
     h(
-      'span',
+      'button',
       {
+        type: 'button',
         className: ['pl-seg'],
         dataPiece: piece.index,
         dataColor: piece.color,
         dataBad: piece.bad,
-        style: `grid-area: ${lanes + 1} / ${lineAt(piece.offset)} / auto / ${lineAt(piece.offset + piece.length)}`,
+        dataSelected: piece === selected,
+        ariaPressed: String(piece === selected),
+        style: `--a:${lineAt(piece.offset)};--b:${lineAt(piece.offset + piece.length)}`,
       },
       h('span', { className: ['pl-seg-expr'] }, piece.expr),
-      // The flag leads, so a narrow segment cuts the text and not the warning.
-      h('span', { className: ['pl-seg-len'] }, piece.bad && h('b', { className: ['pl-flag'], title: 'มี byte ต้องห้าม' }, '!'), `${piece.length} byte`),
+      h(
+        'span',
+        { className: ['pl-seg-len'] },
+        piece.bad && h('b', { className: ['pl-flag'], role: 'img', ariaLabel: 'มี byte ต้องห้าม', title: 'มี byte ต้องห้าม' }, '!'),
+        `${piece.length} byte`,
+      ),
+      piece.note && h('span', { className: ['pl-seg-note'] }, unlinked(piece.note)),
     ),
   );
-  const tail =
-    span > p.bytes.length &&
-    h('span', { className: ['pl-tail'], style: `grid-area: ${lanes + 1} / ${lineAt(p.bytes.length)} / auto / -1` }, 'ยังไม่ได้เขียน');
+  const tail = span > total && h('span', { className: ['pl-tail'], style: `--a:${lineAt(total)};--b:${stops.length}` }, 'ยังไม่ได้เขียน');
 
-  const joints = [0, ...ends].map((offset) => {
-    const line = lineAt(offset);
-    // The last grid line has no column after it, so the offset of the very end hangs from the column before.
-    const last = line === stops.length;
+  const offsets = stops.map((offset) => {
+    const names = namesAt(offset);
     return h(
       'span',
-      { className: ['pl-off'], dataAt: offset === 0 ? 'start' : last ? 'end' : undefined, style: `grid-area: ${lanes + 2} / ${last ? line - 1 : line}` },
-      at(offset),
+      { className: ['pl-at'], dataMark: names.length > 0, dataEnd: offset === span, style: `--a:${lineAt(offset)}` },
+      h('span', { className: ['pl-at-off'] }, at(offset)),
+      names.length > 0 &&
+        h(
+          'span',
+          { className: ['pl-at-names'] },
+          names.map((name) => h('span', {}, name)),
+        ),
     );
   });
 
-  const template = `${'1.5rem '.repeat(lanes)}auto auto / ${columns.join(' ')}`;
   return h(
     'div',
-    { className: ['pl-ribbon-scroll'], ...scrollable('ท่อนของ payload ตามลำดับ') },
-    // Marks come after the segments so that their ticks are painted over them. The page search
-    // skips the ribbon: the rows below it say the same in words.
-    h('div', { className: ['pl-ribbon'], style: `grid-template: ${template}`, dataPagefindIgnore: true }, segments, tail, marks, joints),
+    // Not a stop for the Tab key itself: its segments are, and focus on one scrolls it into view.
+    { className: ['blk-scroll', 'pl-scroll'], role: 'group', ariaLabel: 'ท่อนของ payload ตามลำดับ' },
+    // The page search skips the strip: the panel under it says the same in words.
+    h(
+      'div',
+      { className: ['pl-strip'], dataLarge: large, style: `--cols:${cols.join(' ')};--rows:${rows.join(' ')}`, dataPagefindIgnore: true },
+      segments,
+      tail,
+      offsets,
+    ),
   );
 }
 
-/** `41 ×32`: three or more equal bytes are written once, and a long piece is cut short. */
-function compressed(p: Payload, piece: Piece): Child[] {
-  if (!piece.unit) {
-    return [h('span', { className: ['pl-byte'] }, '??'), piece.length > 1 && h('span', { className: ['pl-times'] }, `×${piece.length}`)];
-  }
-  const out: Child[] = [];
+/**
+ * The bytes of a piece as cells, two rows of them at most. In a piece longer than a row, four or
+ * more equal bytes are one cell with the count inside it (`41 ×32`), as wide as two.
+ */
+function byteCells(p: Payload, piece: Piece): Hast {
   const end = piece.offset + piece.length;
+  const same = (a: number, b: number) => !piece.unit || p.bytes[a] === p.bytes[b];
+  const cells: { node: Hast; offset: number; column: number }[] = [];
   let offset = piece.offset;
-  for (let entries = 0; offset < end && entries < MAX_ENTRIES; entries++) {
+  let column = 0;
+  while (offset < end && column < 2 * PANEL_ROW) {
     let run = 1;
-    while (offset + run < end && p.bytes[offset + run] === p.bytes[offset]) run++;
-    if (run < 3) run = 1;
-    out.push(
-      h('span', { className: ['pl-byte'], dataBad: p.bad.has(offset) }, hex2(p.bytes[offset])),
+    while (piece.length > PANEL_ROW && offset + run < end && same(offset + run, offset)) run++;
+    if (run < 4) run = 1;
+    // A wide cell does not start in the last column.
+    else if (column % PANEL_ROW === PANEL_ROW - 1) column++;
+    const node = h(
+      'span',
+      { className: ['blk-byte'], dataBad: p.bad.has(offset), dataUnknown: !piece.unit, dataRun: run > 1 },
+      piece.unit ? hex2(p.bytes[offset]) : '??',
       run > 1 && h('span', { className: ['pl-times'] }, `×${run}`),
     );
+    cells.push({ node, offset, column });
     offset += run;
+    column += run > 1 ? 2 : 1;
   }
-  if (offset < end) out.push(h('span', { className: ['pl-dim'] }, `… อีก ${end - offset} byte`));
-  return out;
+  // What does not fit is counted, in the room of the last cells.
+  if (offset < end || column > 2 * PANEL_ROW) while (column > 2 * PANEL_ROW - REST_CELLS) ({ offset, column } = cells.pop()!);
+  const rest = offset < end && h('span', { className: ['pl-rest'] }, `… อีก ${end - offset} byte`);
+  // `41 ×32` is no use as a search result.
+  return h(
+    'div',
+    { className: ['blk-bytes', 'pl-bytes'], dataPagefindIgnore: true },
+    cells.map((cell) => cell.node),
+    rest,
+  );
 }
 
-function pieceList(p: Payload): Hast {
+/**
+ * What the panel says of each piece. All are in the page, one on top of the other, and one shows:
+ * the panel is as tall as its tallest and never moves what is below it. On paper and without
+ * JavaScript they are rows, one after the other.
+ */
+function details(p: Payload): Hast {
+  const selected = openOn(p);
   return h(
-    'ul',
-    { className: ['pl-rows'] },
-    p.pieces.map((piece) =>
-      h(
-        'li',
-        { dataPiece: piece.index, dataColor: piece.color },
+    'div',
+    { className: ['blk-panel', 'pl-details'] },
+    p.pieces.map((piece) => {
+      const last = piece.offset + piece.length - 1;
+      const between = (from: string, to: string) => (piece.length > 1 ? `${from} ถึง ${to}` : from);
+      return h(
+        'div',
+        { className: ['pl-detail'], dataPiece: piece.index, dataSelected: piece === selected },
         h(
-          'span',
-          { className: ['pl-r-off'] },
-          at(piece.offset),
-          h('span', { className: ['pl-dim'] }, piece.length > 1 ? `${piece.offset}..${piece.offset + piece.length - 1}` : `${piece.offset}`),
+          'div',
+          { className: ['pl-d-main'] },
+          h('p', { className: ['pl-d-name'] }, h('code', { className: ['pl-d-expr'] }, piece.expr), piece.note && h('span', { className: ['pl-d-note'] }, inline(piece.note))),
+          byteCells(p, piece),
         ),
-        h('code', { className: ['pl-r-expr'] }, piece.expr),
-        // `41 ×32` is no use as a search result.
-        h('span', { className: ['pl-r-bytes'], dataPagefindIgnore: true }, compressed(p, piece)),
-        h('span', { className: ['pl-r-len'] }, `${piece.length} byte`),
-        h('span', { className: ['pl-r-note'] }, inline(piece.note)),
-      ),
-    ),
+        h(
+          'dl',
+          { className: ['blk-facts', 'pl-d-facts'] },
+          h('dt', {}, 'ตำแหน่ง'),
+          h('dd', { className: ['blk-mono'] }, between(at(piece.offset), at(last))),
+          h('dt', {}, 'byte ที่'),
+          h('dd', { className: ['blk-mono'] }, `${between(String(piece.offset), String(last))} รวม ${piece.length} byte`),
+          piece.packed && [h('dt', {}, 'ค่า'), h('dd', {}, h('span', { className: ['blk-mono'] }, piece.packed), ' แบบ little endian')],
+        ),
+      );
+    }),
   );
 }
 
@@ -612,8 +671,8 @@ function stackRow(p: Payload, offset: number, word: number): { key: string; node
       h(
         'span',
         { className: ['pl-sown'] },
-        [...owners].map((piece) => h('span', { className: ['pl-chip'], dataPiece: piece.index, dataColor: piece.color }, piece.expr)),
-        marks.map((mark) => h('span', { className: ['pl-chip', 'pl-chip-mark'] }, mark.label, mark.offset > offset && ` ${at(mark.offset)}`)),
+        [...owners].map((piece) => h('span', { className: ['blk-pill', 'pl-chip'], dataPiece: piece.index, dataColor: piece.color }, piece.expr)),
+        marks.map((mark) => h('span', { className: ['pl-chip-mark'] }, mark.label, mark.offset > offset && ` ${at(mark.offset)}`)),
       ),
     ),
   );
@@ -638,7 +697,7 @@ function stack(p: Payload, word: number): Hast {
           'div',
           { className: ['pl-srepeat'] },
           `… ซ้ำอีก ${run - 1} แถว `,
-          h('span', { className: ['pl-dim'] }, `${at((i + 1) * word)} ถึง ${at((i + run - 1) * word)}`),
+          h('span', { className: ['blk-mono'] }, `${at((i + 1) * word)} ถึง ${at((i + run - 1) * word)}`),
         ),
       );
     }
@@ -651,24 +710,43 @@ function stack(p: Payload, word: number): Hast {
 /** One line per badchars rule: where it first breaks, or that it holds. */
 function findings(p: Payload): Hast | false {
   if (!p.rules.length) return false;
+  const line = (level: string, icon: string, ...body: Child[]) =>
+    h('li', { dataLevel: level }, h('span', { className: ['pl-note-icon'], ariaHidden: 'true' }, icon), h('span', {}, body));
   const items = p.rules.map(({ by, bytes, hits }) => {
     if (!hits.length) {
-      if (by && !bytes.size) return h('li', {}, `${by} รับได้ทุก byte ไม่มี byte ไหนทำให้หยุดกลางทาง`);
+      // With bytes nobody knows yet the rule only holds so far, which is not worth a green tick.
+      const level = p.known ? 'good' : 'open';
+      if (by && !bytes.size) return line('good', '✓', `${by} รับได้ทุก byte ไม่มี byte ไหนทำให้หยุดกลางทาง`);
       const listed = [...bytes].map((byte) => `0x${hex2(byte)}`).join(' ');
-      return h('li', {}, by ? `ไม่มี byte ที่ทำให้ ${by} ${STOPPERS[by].verb}กลางทาง` : `ไม่มี byte ต้องห้าม ${listed}`);
+      return line(level, '✓', by ? `ไม่มี byte ที่ทำให้ ${by} ${STOPPERS[by].verb}กลางทาง` : `ไม่มี byte ต้องห้าม ${listed}`);
     }
     // For an input function only the first one matters: nothing after it arrives.
     const where = `byte 0x${hex2(p.bytes[hits[0]])} ตำแหน่ง ${at(hits[0])}`;
-    return h(
-      'li',
-      { dataLevel: 'bad' },
+    return line(
+      'bad',
+      '✕',
       by ? `${by} จะ${STOPPERS[by].verb}ที่ ${where}` : `${where} เป็น byte ต้องห้าม`,
       ' ในท่อน ',
       h('code', {}, p.owner[hits[0]].expr),
       hits.length > 1 && ` และยังมี byte แบบนี้อีก ${hits.length - 1} ตัว`,
     );
   });
-  return h('ul', { className: ['pl-notes'] }, items, !p.known && h('li', {}, 'byte ที่ยังไม่รู้ค่า (??) ตรวจไม่ได้'));
+  return h('ul', { className: ['pl-notes'] }, items, !p.known && line('open', '?', 'byte ที่ยังไม่รู้ค่า (??) ตรวจไม่ได้'));
+}
+
+/** What else can be done with bytes that are all known, behind one button. */
+function moreActions(p: Payload): Hast {
+  return h(
+    'details',
+    { className: ['pl-more'] },
+    h('summary', { className: ['blk-btn'], ariaLabel: 'คำสั่งอื่น', title: 'คำสั่งอื่น' }, h('span', { className: ['pl-dots'], ariaHidden: 'true' })),
+    h(
+      'div',
+      { className: ['pl-menu'] },
+      p.into && h('button', { type: 'button', className: ['blk-btn'], dataFill: p.into, dataBytes: [...p.bytes].map(hex2).join('') }, 'ลองใส่ใน memory'),
+      copyButton(oneLiner(p), 'คัดลอก one-liner'),
+    ),
+  );
 }
 
 export function render(source: string, meta: Meta): Hast {
@@ -676,12 +754,13 @@ export function render(source: string, meta: Meta): Hast {
   if (!WORDS.includes(word)) throw new BlockError(0, 'word ใส่ได้แค่ 4 หรือ 8 คือจำนวน byte ต่อแถวในมุมมอง stack เช่น word=4 สำหรับโปรแกรม 32-bit');
   const p = parse(source);
   const total = p.bytes.length;
-  const code = pythonText(p);
+  const lines = python(p);
+  const code = lines.map((line) => line.code + line.comment).join('\n');
 
   const tabs = h(
     'div',
-    { className: ['pl-tabs'], role: 'group', ariaLabel: 'มุมมองของ payload' },
-    VIEWS.map(([view, label], i) => h('button', { type: 'button', className: ['pl-tab'], dataView: view, ariaPressed: String(i === 0) }, label)),
+    { className: ['blk-seg', 'pl-tabs'], role: 'group', ariaLabel: 'มุมมองของ payload' },
+    VIEWS.map(([view, label], i) => h('button', { type: 'button', dataView: view, ariaPressed: String(i === 0) }, label)),
   );
   // Not data-panel: the navbar closes every [data-panel] on the page at each click.
   const view = (name: string, ...body: Child[]) => h('div', { className: ['pl-view'], dataPlPanel: name }, body);
@@ -689,37 +768,43 @@ export function render(source: string, meta: Meta): Hast {
   return card(
     {
       kind: 'payload',
-      title: p.title || meta.title || 'Payload',
+      title: [h('span', {}, inline(p.title || meta.title || 'Payload')), ' ', h('span', { className: ['pl-total'] }, `${total} byte (0x${total.toString(16)})`)],
       actions: [
-        h('span', { className: ['pl-total'] }, `${total} byte (0x${total.toString(16)})`),
-        copyButton(code, 'คัดลอก pwntools'),
-        p.known && copyButton(oneLiner(p), 'คัดลอก one-liner'),
-        p.known &&
-          p.into &&
-          h('button', { type: 'button', className: ['blk-btn'], dataFill: p.into, dataBytes: [...p.bytes].map(hex2).join('') }, 'ลองใส่ใน memory'),
+        h('button', { type: 'button', className: ['blk-btn', 'blk-btn-primary'], dataCopy: code }, 'คัดลอก pwntools'),
+        p.known && moreActions(p),
       ],
       props: { dataView: VIEWS[0][0] },
     },
     tabs,
-    findings(p),
-    view('pieces', ribbon(p), pieceList(p)),
+    view('pieces', strip(p), details(p)),
     view('stack', h('p', { className: ['pl-hint'] }, `แถวละ ${word} byte เรียงจาก address ต่ำไปสูง ค่าทางขวาอ่านแบบ little endian`), stack(p, Number(word))),
     view(
       'code',
-      h('div', { className: ['pl-code-bar'] }, copyButton(code, 'คัดลอก')),
       h(
-        'pre',
-        { className: ['pl-code'], ...scrollable('โค้ด pwntools') },
+        'div',
+        { className: ['blk-panel', 'pl-code'] },
+        h('button', { type: 'button', className: ['blk-btn', 'blk-btn-text'], dataCopy: code }, 'คัดลอก'),
         h(
-          'code',
-          {},
-          python(p).flatMap((line, i) => [
-            i > 0 && '\n',
-            h('span', { className: ['pl-line'], dataBad: line.bad }, line.code),
-            line.comment && h('span', { className: ['pl-comment'] }, line.comment),
-          ]),
+          'pre',
+          { className: ['blk-scroll'], ...scrollable('โค้ด pwntools') },
+          h(
+            'code',
+            {},
+            // A line is an element that ends in its own line break, so a narrow card can set the comment above the code.
+            lines.map((line, i) => {
+              const end = i < lines.length - 1 ? '\n' : '';
+              const gap = /^ */.exec(line.comment)![0];
+              return h(
+                'span',
+                { className: ['pl-line'] },
+                line.code && h('span', { className: ['pl-line-code'], dataBad: line.bad }, line.code),
+                line.comment ? h('span', { className: ['pl-comment'] }, gap && h('span', { className: ['pl-gap'] }, gap), line.comment.slice(gap.length) + end) : end,
+              );
+            }),
+          ),
         ),
       ),
     ),
+    findings(p),
   );
 }

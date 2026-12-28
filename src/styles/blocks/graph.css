@@ -1,0 +1,431 @@
+/* ---------------------------------------------------------------------------
+ * ```graph: a listing of assembly as a control-flow graph, in the manner of IDA's graph view
+ * (src/lib/blocks/graph.ts draws it, src/scripts/graph.ts is <pwn-graph>).
+ * ------------------------------------------------------------------------ */
+pwn-graph {
+  --gr-line: color-mix(in oklch, var(--text) 38%, transparent);
+  display: block;
+}
+
+/* Graph or code: two buttons joined into one switch. */
+.gr-faces {
+  display: flex;
+  margin-inline-end: 0.25rem;
+}
+.gr-faces > .blk-btn:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.gr-faces > .blk-btn:last-child {
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.gr-faces > .blk-btn[aria-pressed='true'] {
+  position: relative;
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+pwn-graph[data-face='code'] [data-gr-zoom] {
+  display: none;
+}
+
+/* The cases and paths: a row of buttons, named by what the group is called. */
+.gr-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--card-border);
+  padding: 0.5rem 1rem;
+}
+.gr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+.gr-tabs::before {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  content: attr(aria-label);
+}
+.gr-tab {
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  padding: 0.125rem 0.75rem;
+  font: 600 0.8125rem/1.5 var(--font-sans);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.gr-tab:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+.gr-tab[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+.gr-tab:focus-visible,
+.gr-name:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The window onto the drawing: it scrolls both ways, and a tall graph does not take the whole page. */
+.gr-view,
+.gr-list {
+  max-height: min(40rem, 80vh);
+  overflow: auto;
+}
+.gr-view {
+  background: radial-gradient(color-mix(in oklch, var(--text) 13%, transparent) 1px, transparent 1px) 0 0 / 16px 16px local;
+}
+.gr-view[data-pan] {
+  cursor: grab;
+  user-select: none;
+}
+.gr-view[data-drag] {
+  cursor: grabbing;
+}
+/* As large as the drawing at the zoom the script set; the drawing itself is scaled inside it. */
+.gr-sizer {
+  margin-inline: auto;
+}
+/* Sizes in px, the same numbers the layout in src/lib/blocks/graph.ts counted with. */
+.gr-canvas {
+  position: relative;
+  transform-origin: 0 0;
+  font: 13px/20px var(--font-mono);
+}
+
+.gr-wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.gr-wire {
+  --c: var(--blk-blue);
+  transition: opacity 0.2s;
+}
+.gr-wire[data-kind='jump'] {
+  --c: var(--blk-green);
+}
+.gr-wire[data-kind='fall'] {
+  --c: var(--blk-red);
+}
+.gr-wire > path {
+  fill: none;
+}
+.gr-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+.gr-run {
+  stroke: var(--c);
+  stroke-width: 1.5;
+  transition: stroke-width 0.15s;
+}
+.gr-wire > .gr-tip {
+  fill: var(--c);
+}
+
+.gr-block {
+  position: absolute;
+  border: 1px solid var(--gr-line);
+  border-radius: 4px;
+  background: var(--card-bg);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  transition:
+    opacity 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+pwn-graph:defined .gr-block {
+  cursor: pointer;
+}
+.gr-view[data-pan] .gr-block {
+  cursor: inherit;
+}
+/* The label a block starts at, as IDA writes `loc_401136:` above one. A block without a label has no header. */
+.gr-head {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  border-bottom: 1px solid var(--gr-line);
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in oklch, var(--text) 9%, var(--card-bg));
+  padding-inline: 11px;
+  white-space: nowrap;
+}
+.gr-name {
+  flex: none;
+  border-radius: 3px;
+  font: 700 13px/20px var(--font-mono);
+  color: var(--text);
+  cursor: inherit;
+}
+/* The button of a block without a header: nothing to see, but the keyboard finds it, and its focus ring is the box's. */
+.gr-anon {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* A place a jump goes to that the listing does not show: a name and nothing under it. */
+.gr-block[data-outside] {
+  border-style: dashed;
+}
+.gr-block[data-outside] > .gr-head {
+  border-bottom: 0;
+  border-radius: 3px;
+  background: none;
+}
+.gr-block[data-outside] .gr-name {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.gr-code {
+  padding: 5px 11px;
+}
+/* One instruction. In a box it keeps to its line; one longer than the box was sized for is cut, and whole in its tip. */
+.gr-ins {
+  height: 20px;
+  margin-inline: -11px;
+  overflow: hidden;
+  padding-inline: 11px;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: var(--text);
+}
+/* An instruction that follows a ```bits block, and one a flipped bit has rewritten. */
+.gr-ins[data-watch] {
+  box-shadow: inset 2px 0 color-mix(in oklch, var(--blk-gold) 45%, transparent);
+}
+.gr-ins[data-patched] {
+  background: color-mix(in oklch, var(--blk-gold) 10%, transparent);
+  box-shadow: inset 2px 0 var(--blk-gold);
+}
+/* Where a route stopped short of a `ret`. */
+.gr-ins[data-stop] {
+  background: color-mix(in oklch, var(--text) 7%, transparent);
+  box-shadow: inset 2px 0 var(--text-muted);
+}
+.gr-ins[data-stop='crash'] {
+  background: color-mix(in oklch, var(--blk-red) 10%, transparent);
+  box-shadow: inset 2px 0 var(--blk-red);
+}
+
+/* The words of a line. Jumps, calls and returns are what a reader follows, so they stand out. */
+.gr-op {
+  font-weight: 500;
+}
+.gr-jmp,
+.gr-call,
+.gr-ret {
+  font-weight: 700;
+}
+.gr-op,
+.gr-jmp,
+.gr-call,
+.gr-ret {
+  color: var(--syntax-keyword);
+}
+.gr-ref,
+.gr-sym {
+  color: var(--syntax-name);
+}
+.gr-reg,
+.gr-size,
+.gr-num {
+  color: var(--syntax-number);
+}
+.gr-addr,
+.gr-com,
+.gr-say {
+  color: var(--blk-mono-muted);
+}
+.gr-ins:is([data-patched], [data-stop]) :is(.gr-addr, .gr-com, .gr-say) {
+  color: var(--blk-neutral-ink);
+}
+.gr-com,
+.gr-say {
+  font-style: italic;
+}
+
+/* Let the arrows and the gold outline carry the route. A faded instruction still has to read. */
+.gr-canvas[data-route] .gr-block:not([data-on]),
+.gr-canvas[data-route] .gr-block[data-on] .gr-ins:not([data-on]),
+.gr-list[data-route] > .gr-ins:not([data-on]) {
+  opacity: 0.94;
+}
+.gr-canvas[data-route] .gr-wire:not([data-on]) {
+  opacity: 0.4;
+}
+.gr-wire[data-on] > .gr-run {
+  stroke-width: 2.5;
+}
+.gr-block[data-on] {
+  border-color: var(--blk-gold);
+  box-shadow:
+    0 0 0 1px var(--blk-gold),
+    0 1px 4px rgb(0 0 0 / 0.25);
+}
+.gr-block[data-on] > .gr-head {
+  border-bottom-color: var(--blk-gold);
+  /* oklab, here and for the crash below: through oklch the red would turn brown on the warm card. */
+  background: color-mix(in oklab, var(--blk-gold) 22%, var(--card-bg));
+}
+/* Where a route ends without a `ret`. The badge sits on the bottom edge, over the arrows the program never takes. */
+.gr-block[data-end]::after {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  translate: -50%;
+  border-radius: 999px;
+  background: var(--text-muted);
+  padding-inline: 8px;
+  font: 700 11px/18px var(--font-sans);
+  white-space: nowrap;
+  color: var(--card-bg);
+  content: '? ไม่รู้ต่อ';
+}
+.gr-block[data-end='loop']::after {
+  content: '↻ ยังวนต่อ';
+}
+.gr-block[data-end='crash'] {
+  border-color: var(--blk-red);
+  box-shadow:
+    0 0 0 1px var(--blk-red),
+    0 1px 4px rgb(0 0 0 / 0.25);
+}
+.gr-block[data-end='crash'] > .gr-head {
+  border-bottom-color: var(--blk-red);
+  background: color-mix(in oklab, var(--blk-red) 22%, var(--card-bg));
+}
+.gr-block[data-end='crash']::after {
+  background: var(--blk-red);
+  color: #000;
+  content: '✕ crash';
+}
+/* Set by the script when the route changes: its boxes and arrows light up one after the other. */
+.gr-canvas[data-play] :is(.gr-block, .gr-wire)[data-on] {
+  animation: gr-lit 0.3s both;
+  animation-delay: calc(var(--i, 0) * 0.1s);
+}
+.gr-block {
+  --gr-start: 0.94;
+}
+@keyframes gr-lit {
+  from {
+    opacity: var(--gr-start, 0.3);
+  }
+}
+
+/* A block the reader pressed: its arrows in and out, over whatever route is lit. */
+.gr-canvas[data-picked] .gr-wire:not([data-pick]) {
+  opacity: 0.15;
+}
+.gr-canvas[data-picked] .gr-wire[data-pick] {
+  opacity: 1;
+}
+.gr-wire:hover > .gr-run,
+.gr-wire[data-pick] > .gr-run {
+  stroke-width: 3.5;
+}
+.gr-wire:hover {
+  filter: drop-shadow(0 0 3px var(--c));
+}
+.gr-block[data-pick] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  opacity: 1 !important;
+}
+
+/* The same listing as text: labels at the margin, instructions under them, the route's lines marked. */
+.gr-list {
+  padding: 0.75rem 1rem;
+  font: 13px/20px var(--font-mono);
+}
+.gr-label {
+  font-weight: 700;
+}
+.gr-list > .gr-ins {
+  height: auto;
+  margin-inline: -1rem;
+  overflow: visible;
+  padding-inline: 2.5rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gr-list > .gr-ins[data-on]:not([data-patched], [data-stop]) {
+  background: color-mix(in oklch, var(--blk-gold) 9%, transparent);
+  box-shadow: inset 3px 0 var(--blk-gold);
+}
+
+/* Why the route goes where it goes: a line per decision, and how it ended. */
+.gr-route {
+  max-height: 9.5rem;
+  margin: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--card-border);
+  padding: 0.5rem 1rem 0.5rem 2.75rem;
+  list-style: decimal;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+.gr-route > li:last-child {
+  font-weight: 600;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-tab,
+  .gr-wire,
+  .gr-run,
+  .gr-block {
+    transition: none;
+  }
+  .gr-canvas[data-play] :is(.gr-block, .gr-wire)[data-on] {
+    animation: none;
+  }
+}
+/* Without the script there is the graph and the first route: the buttons that would change that are labels. */
+@media (scripting: none) {
+  .gr-tab,
+  .gr-name {
+    pointer-events: none;
+  }
+}
+@media print {
+  .gr-view,
+  .gr-list,
+  .gr-route {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@container (max-width: 34rem) {
+  .gr-tools {
+    padding-inline: 0.75rem;
+  }
+  .gr-list {
+    padding-inline: 0.75rem;
+  }
+  .gr-list > .gr-ins {
+    margin-inline: -0.75rem;
+    padding-inline: 2rem 0.75rem;
+  }
+  .gr-route {
+    padding-inline: 2.25rem 0.75rem;
+  }
+}

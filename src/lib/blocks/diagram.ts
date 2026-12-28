@@ -37,95 +37,157 @@ import type { Hast, Meta } from './shared.ts';
  */
 type Kind = 'stack' | 'flow' | 'chain';
 
-const MARKS: Record<string, string> = { '!': 'dg-danger', '*': 'dg-accent', '+': 'dg-good' };
-const COLORS: Record<string, string> = { red: 'dg-danger', gold: 'dg-accent', green: 'dg-good', blue: 'dg-info', dim: 'dg-dim' };
+const MARKS: Record<string, string> = { '!': 'red', '*': 'gold', '+': 'green' };
 
 /** Splits the colour off a row or box: a leading mark, or a trailing colour, which wins when both are there. */
-function tone(raw: string): [string[], string] {
+function tone(raw: string): { text: string; color?: string } {
   const mark = /^([!*+])\s+/.exec(raw);
   const { text, color } = takeColor(mark ? raw.slice(mark[0].length) : raw);
-  const name = color ? COLORS[color] : mark && MARKS[mark[1]];
-  return [name ? [name] : [], text];
+  return { text, color: color ?? (mark ? MARKS[mark[1]] : undefined) };
 }
 
 const columns = (raw: string) => raw.split(/(?:^|\s+)\|(?:\s+|$)/).map((c) => c.trim());
 
 const DIVIDER = /^-{3,}\s*(.*)$/;
 
-function row(line: string): Hast {
-  if (line === '...') {
-    return h(
-      'div',
-      { className: ['dg-row', 'dg-gap'] },
-      h('span', { className: ['dg-addr'] }),
-      h('span', { className: ['dg-cell'] }, '⋮'),
-      h('span', { className: ['dg-note'] }),
-    );
-  }
-  const [tones, rest] = tone(line);
-  const cols = columns(rest);
+interface Row {
+  addr: string;
+  cell: string;
+  note: string;
+  color?: string;
+}
+/** A line of `stack` or `flow`: a boundary, a `...` for what is left out, or a row. */
+type Line = { divider: string } | 'gap' | Row;
+
+function read(line: string): Line {
+  const divider = DIVIDER.exec(line);
+  if (divider) return { divider: divider[1] };
+  if (line === '...') return 'gap';
+  const { text, color } = tone(line);
+  const cols = columns(text);
   const [addr, cell, ...note] = cols.length === 1 ? ['', cols[0]] : cols;
-  return h(
-    'div',
-    { className: ['dg-row', ...tones] },
-    h('span', { className: ['dg-addr'] }, inline(addr)),
-    h('span', { className: ['dg-cell'] }, inline(cell)),
-    h('span', { className: ['dg-note'] }, inline(note.filter(Boolean).join(' | '))),
-  );
+  return { addr, cell, note: note.filter(Boolean).join(' | '), color };
 }
 
-function rows(lines: string[], arrows: boolean): Hast[] {
-  let joined = false;
-  return lines.flatMap((line) => {
-    const divider = DIVIDER.exec(line);
-    if (divider) {
-      joined = false;
-      return [h('div', { className: ['dg-divider'] }, divider[1] && h('span', {}, inline(divider[1])))];
-    }
-    // A full three-column row, so the arrow sits under the box and the grid keeps its columns.
-    const arrow =
-      arrows && joined
-        ? [h('div', { className: ['dg-row'] }, h('span'), h('span', { className: ['dg-down'], ariaHidden: 'true' }, '↓'), h('span'))]
-        : [];
-    joined = true;
-    return [...arrow, row(line)];
-  });
+/** `rsp+0x20`, `ebp-8`, `+0x28` or a bare number: what it counts from, and how far. */
+const OFFSET = /^(.*?)\s*(?:([+-]?)\s*(0x[\da-f]+|\d+))?$/i;
+/** `buf[32]` */
+const ARRAY = /\w\[(0x[\da-f]+|\d+)\]/i;
+
+/**
+ * Bytes in a row of `stack`, as far as the author's own numbers say: up to the address of the row
+ * right below, or the length of the array it holds. 0 when they do not say.
+ */
+function sizeOf(row: Row, below: Line | undefined): number {
+  if (row.addr && typeof below === 'object' && 'cell' in below && below.addr) {
+    const [, base, sign, digits] = OFFSET.exec(row.addr)!;
+    const [, nextBase, nextSign, nextDigits] = OFFSET.exec(below.addr)!;
+    const at = (minus: string, value = '0') => (minus === '-' ? -BigInt(value) : BigInt(value));
+    if (base === nextBase && (digits || nextDigits)) return Number(at(nextSign, nextDigits) - at(sign, digits));
+  }
+  return Number(ARRAY.exec(row.cell)?.[1] ?? 0);
 }
+
+/**
+ * How much taller than one slot a row is drawn: a buffer is long, a saved register is not. Rows
+ * whole pages apart are regions, and stay alike.
+ */
+const tallness = (bytes: number) => (bytes <= 8 || bytes >= 0x1000 ? undefined : bytes < 32 ? 1 : bytes < 64 ? 2 : 3);
+
+/** Letters of a text side by side: a Thai vowel or tone mark takes no room of its own. */
+const width = (text: string) => text.replace(/[`\p{M}]/gu, '').length;
+/** Letters of its longest word. Thai has a place to break every few letters, so it makes no long one. */
+const longest = (text: string) => Math.max(0, ...(text.match(/[^\s`\u0e00-\u0e7f]+/g) ?? []).map((word) => word.length));
+
+/**
+ * On a phone about 26 letters of a cell fit in a line, and the column of addresses beside the cells
+ * takes up to 13 of its own, three quarters as wide. When some word would not fit, the address goes
+ * above the text of the cell instead.
+ */
+function crowded(rows: Row[]): boolean {
+  const addrs = rows.map((row) => row.addr);
+  const beside = Math.min(13, Math.max(0, ...addrs.map(width)));
+  return addrs.some((addr) => longest(addr) > 13) || rows.some((row) => beside * 0.75 + longest(row.cell) > 26);
+}
+
+const band = (props: Record<string, unknown>, addr: string, cell: string, note = ''): Hast =>
+  h(
+    'div',
+    props,
+    h('span', { className: ['dg-addr'] }, inline(addr)),
+    h('div', { className: ['dg-band'] }, h('span', { className: ['dg-cell'] }, inline(cell)), note && h('span', { className: ['dg-note'] }, inline(note))),
+  );
+
+/** The line to the next box. */
+const arrow = () => h('span', { className: ['dg-arrow'], ariaHidden: 'true' });
+
+function rows(source: string[], flow: boolean): Hast {
+  const lines = source.map(read);
+  const wide = crowded(lines.filter((line) => typeof line === 'object' && 'cell' in line));
+  const drawn = lines.flatMap((line, i): Hast[] => {
+    if (typeof line === 'object' && 'divider' in line) {
+      return [h('div', { className: ['dg-divider'] }, line.divider && h('span', {}, inline(line.divider)))];
+    }
+    const box =
+      line === 'gap'
+        ? band({ className: ['dg-row', 'dg-gap'] }, '', '⋯')
+        : band(
+            { className: ['dg-row'], dataColor: line.color, dataTall: flow ? undefined : tallness(sizeOf(line, lines[i + 1])) },
+            line.addr,
+            line.cell,
+            line.note,
+          );
+    // A boundary may also stand between two ways a step can go, so no arrow crosses one.
+    const above = lines[i - 1];
+    const joined = flow && above && (above === 'gap' || 'cell' in above);
+    return joined ? [arrow(), box] : [box];
+  });
+  return h('div', { className: ['dg-rows', ...(flow ? ['dg-flow'] : []), ...(wide ? ['dg-wide'] : [])] }, drawn);
+}
+
+/** The field that points to the next node; the first one when none has such a name. */
+const POINTER = /^`?(?:fd|next|flink|ptr)\b/i;
 
 function chain(lines: string[]): Hast {
-  return h(
-    'div',
-    { className: ['dg-chain'] },
-    lines.map((line) =>
-      h(
+  const drawn = lines.map((line) => {
+    let named = false;
+    /** Which field of the node before the arrow leaves from. */
+    let pointer = 0;
+    const links = line.split(/\s+->\s+/).map((raw, i) => {
+      const { text, color } = tone(raw.trim());
+      const box = /^(.*?)\s*\{(.*)\}$/.exec(text);
+      const fields = box ? columns(box[2].trim()) : [];
+      // The arrow is level, so in a shorter node it must still find a field to arrive at.
+      const level = box ? Math.min(pointer, fields.length - 1) : pointer;
+      pointer = Math.max(0, fields.findIndex((name) => POINTER.test(name)));
+      if (box?.[1]) named = true;
+      return h(
         'div',
-        { className: ['dg-chain-row'] },
-        line.split(/\s+->\s+/).flatMap((raw, i) => {
-          const [tones, rest] = tone(raw.trim());
-          const box = /^(.*?)\s*\{(.*)\}$/.exec(rest);
-          const node = box
-            ? h(
-                'div',
-                { className: ['dg-node', ...tones] },
-                box[1] && h('div', { className: ['dg-node-name'] }, inline(box[1])),
-                h('div', { className: ['dg-node-cells'] }, columns(box[2].trim()).map((c) => h('span', { className: ['dg-cell'] }, inline(c)))),
-              )
-            : h('div', { className: ['dg-label', ...tones] }, inline(rest));
-          return i ? [h('span', { className: ['dg-arrow'], ariaHidden: 'true' }, '→'), node] : [node];
-        }),
-      ),
-    ),
-  );
+        { className: ['dg-link'], ...(level > 0 && { style: `--field:${level}` }) },
+        i > 0 && arrow(),
+        box
+          ? h(
+              'div',
+              { className: ['dg-node'], ...(color ? { dataColor: color } : { dataHue: 'lavender' }) },
+              box[1] && h('div', { className: ['dg-name'] }, inline(box[1])),
+              h('div', { className: ['dg-fields'] }, fields.map((name) => h('span', { className: ['dg-cell'] }, inline(name)))),
+            )
+          : h('div', { className: ['dg-label'], dataColor: color }, inline(text)),
+      );
+    });
+    return h('div', { className: ['dg-chain-row', ...(named ? ['dg-named'] : [])] }, links);
+  });
+  return h('div', { className: ['dg-chain'] }, drawn);
 }
 
 const KINDS: Record<Kind, { draw: (lines: string[]) => Hast; empty: string; label: string }> = {
   stack: {
-    draw: (lines) => h('div', { className: ['dg-stack'] }, rows(lines, false)),
+    draw: (lines) => rows(lines, false),
     empty: 'ยังไม่มีช่อง เขียนบรรทัดละช่องเป็น address | ข้อมูล | หมายเหตุ',
     label: 'ภาพ memory layout',
   },
   flow: {
-    draw: (lines) => h('div', { className: ['dg-stack', 'dg-flow'] }, rows(lines, true)),
+    draw: (lines) => rows(lines, true),
     empty: 'ยังไม่มีขั้นตอน เขียนบรรทัดละขั้นเป็น ชื่อ | ข้อมูล | หมายเหตุ',
     label: 'ภาพขั้นตอน',
   },
@@ -147,9 +209,9 @@ export const diagram = (name: Kind) => (source: string, meta: Meta): Hast => {
   const title = meta.title?.trim();
   return h(
     'figure',
-    { className: ['diagram', `diagram-${name}`] },
+    { className: ['not-prose', 'blk', 'diagram', `diagram-${name}`] },
     // A wide diagram scrolls sideways inside its figure, which a keyboard reaches only if it takes focus.
-    h('div', { className: ['dg-scroll'], ...scrollable(kind.label) }, kind.draw(lines)),
+    h('div', { className: ['blk-scroll'], ...scrollable(kind.label) }, kind.draw(lines)),
     title && h('figcaption', {}, inline(title)),
   );
 };

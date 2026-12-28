@@ -53,9 +53,9 @@ const REGISTER = String.raw`(?:r[a-d]x|r[sd]i|r[sbi]p|r(?:[89]|1[0-5])[dwb]?|e[a
  *   here      the marker of the current instruction or frame: `►` (pwndbg), `=>` (gdb), `→` (gef)
  *   register  names at the start of a line: ` RAX  0`, `$rax   : 0`, `rax  0x1c  28`, and behind the
  *             offset column of a telescope (`00:0000│ rsp 0x7ffe…`)
- *   address   0x… numbers, in pwndbg's colours (stack yellow, heap blue, code red, and violet for
- *             libraries) when `guessKind` in vmmap.ts recognises the value; its comment lists the
- *             ranges and where the guess goes wrong
+ *   address   0x… numbers, in the hues every block gives to regions (stack ochre, heap teal, code
+ *             terracotta, libraries lavender) when `guessKind` in vmmap.ts recognises the value; its
+ *             comment lists the ranges and where the guess goes wrong
  *   symbol    `<main+40>`, and pwndbg's `(main+40)` right after an address
  *   string    '…' and "…"; an apostrophe inside a word does not open one
  * A lookbehind stands after the text it qualifies, so it only runs where that text was found.
@@ -70,6 +70,19 @@ const TOKEN = new RegExp(
   ].join('|'),
   'gi',
 );
+
+const VALUE = String.raw`-?(?:0x[0-9a-f]+|\d+)`;
+const WORD = '(?:0x)?[0-9a-f]{16}';
+/**
+ * The address a line of a memory dump starts with, up to its first value: what `x/4gx` and `x/8xb`
+ * print (`0x7fffffffdd60 <buf+8>:` and then nothing but numbers), and the rows of pwndbg's `dq` and
+ * `vis_heap_chunks`, which have no colon but two whole words. A row of `info proc mappings` is neither.
+ */
+const DUMP = new RegExp(String.raw`^\s*(?:0x[0-9a-f]+(?: <[^<>]+>)?:\s+(?=${VALUE}(?:\s+${VALUE})+\s*$)|(?:0x)?[0-9a-f]+\s+(?=${WORD}\s+${WORD}(?:\s|$)))`, 'i');
+/** Text laid out in columns, or drawn: a table, disassembly, a telescope. It means nothing once it wraps. */
+const LAID_OUT = /\S(?:\t|\s{2,})\S|[\u2500-\u259f]/;
+/** At least one word. A banner drawn from `|`, `_` and `/` has none. */
+const WORDS = /[\p{L}\p{N}]{3}/u;
 
 interface Piece {
   text: string;
@@ -172,33 +185,81 @@ function paint(parts: Piece[], ranges: Range[]): Hast[] {
 /** A line the author points at, which folding must never hide. */
 const pointedAt = (line: Line, look: Look) => look.lines.has(line.line) || marked(line.text, look.marks).length > 0;
 
-function outputLine(line: Line, look: Look): Hast {
+/** How many columns a text takes in a terminal, where a tab goes on to the next multiple of eight. */
+function columns(text: string): number {
+  let at = 0;
+  for (const char of text) at += char === '\t' ? 8 - (at % 8) : 1;
+  return at;
+}
+
+/**
+ * How a line too long for its card goes on in the next row: `at` is the column it goes on from, `width`
+ * the widest thing that must still fit there. A dump breaks between its values and hangs them under
+ * the first; a sentence goes on two columns in. Undefined for a line that must stay in one piece.
+ */
+function wrapping(text: string): { at: number; width: number } | undefined {
+  const address = DUMP.exec(text)?.[0];
+  if (address) return { at: columns(address), width: Math.max(...text.slice(address.length).split(/\s+/).map((value) => value.length)) };
+  if (LAID_OUT.test(text) || !WORDS.test(text)) return undefined;
+  return { at: columns(/^\s*/.exec(text)![0]) + 2, width: 0 };
+}
+
+/**
+ * The line with the highlight that ends nearest to the start of a box. When even that one is past the
+ * edge of the card, the box opens scrolled to it. One in a line that wraps is always in view.
+ */
+function nearestMark(lines: Line[], look: Look): Line | undefined {
+  let nearest: Line | undefined;
+  let least = Infinity;
+  for (const line of lines) {
+    const [first] = marked(line.text, look.marks);
+    if (!first) continue;
+    const end = wrapping(line.text) ? 0 : columns(line.text.slice(0, first[1]));
+    if (end >= least) continue;
+    least = end;
+    nearest = line;
+  }
+  return nearest;
+}
+
+/** `seek` is set for the line `nearestMark` answers with. */
+function outputLine(line: Line, look: Look, seek: boolean): Hast {
   const parts = pieces(line.text);
   const now = parts.some((piece) => piece.kind === 'here');
+  const wrap = wrapping(line.text);
+  const text = paint(parts, marked(line.text, look.marks));
+  if (seek && !wrap) (text.find((node) => node.tagName === 'mark')!.properties!.className as string[]).push('ss-seek');
   return h(
     'div',
-    { className: ['ss-line', now && 'ss-now', look.lines.has(line.line) && 'ss-hl'].filter(Boolean) },
-    paint(parts, marked(line.text, look.marks)),
+    {
+      className: ['ss-line', wrap && 'ss-wrap', now && 'ss-now', look.lines.has(line.line) && 'ss-hl'].filter(Boolean),
+      ...(wrap && { style: `--at:${wrap.at};--width:${wrap.width}` }),
+    },
+    text,
   );
 }
 
-/** Where output stands: lines never wrap, so one wider than the card scrolls the box sideways. */
-const OUT = { className: ['ss-out'], ...scrollable('ผลลัพธ์') };
+/** The box output stands in. It scrolls sideways, and takes focus for that, only when a line in it cannot wrap. */
+const out = (lines: Line[]) => ({
+  className: ['ss-out', 'blk-scroll'],
+  ...(lines.some((line) => line.text.trim() !== '' && !wrapping(line.text)) && scrollable('ผลลัพธ์')),
+});
 
 /** Output outside a section: long listings keep their first lines and fold the rest. */
 function listing(lines: Line[], look: Look): Hast {
   const head = look.fold > 0 && lines.length > look.fold ? Math.min(HEAD, look.fold) : lines.length;
   const rest = lines.slice(head);
+  const nearest = nearestMark(lines, look);
   return h(
     'div',
-    OUT,
-    lines.slice(0, head).map((line) => outputLine(line, look)),
+    out(lines),
+    lines.slice(0, head).map((line) => outputLine(line, look, line === nearest)),
     rest.length > 0 &&
       h(
         'details',
-        { className: ['ss-more'], open: rest.some((line) => pointedAt(line, look)) },
-        h('summary', {}, h('span', {}, `อีก ${rest.length} บรรทัด`)),
-        rest.map((line) => outputLine(line, look)),
+        { className: ['ss-more', 'blk-fold'], open: rest.some((line) => pointedAt(line, look)) },
+        h('summary', {}, `อีก ${rest.length} บรรทัด`),
+        rest.map((line) => outputLine(line, look, line === nearest)),
       ),
   );
 }
@@ -208,16 +269,27 @@ const sectionName = (title: string) => /^[a-z_]*/i.exec(title)![0];
 
 function section(title: string, lines: Line[], look: Look): Hast {
   const name = sectionName(title);
+  const nearest = nearestMark(lines, look);
   return h(
     'details',
-    { className: ['ss-sec'], open: look.open.has(name.toUpperCase()) || lines.some((line) => pointedAt(line, look)) },
+    { className: ['ss-sec', 'blk-fold'], open: look.open.has(name.toUpperCase()) || lines.some((line) => pointedAt(line, look)) },
     h('summary', {}, h('span', { className: ['ss-sec-name'] }, name), h('span', { className: ['ss-sec-rest'] }, title.slice(name.length))),
-    lines.length > 0 && h('div', OUT, lines.map((line) => outputLine(line, look))),
+    lines.length > 0 && h('div', out(lines), lines.map((line) => outputLine(line, look, line === nearest))),
   );
 }
 
 /** What pasting the command back into a terminal needs: its rows without the prompts. */
 const typedText = (rows: Row[]) => rows.flatMap((row) => (row.typed ? [row.text] : [])).join('\n');
+
+/** An option such as `-no-pie`. A browser would end a row right after its first hyphen. */
+const FLAG = /(?<=\s)(-\S+)/;
+
+/** The shared copy button, dressed for its place: quiet beside a command, the one action of the card in the title bar. */
+function copies(text: string, label: string, look: 'blk-btn-text' | 'blk-btn-primary'): Hast {
+  const button = copyButton(text, label);
+  (button.properties!.className as string[]).push(look);
+  return button;
+}
 
 function command(rows: Row[], look: Look): Hast {
   const copy = typedText(rows);
@@ -230,13 +302,18 @@ function command(rows: Row[], look: Look): Hast {
       rows.map((row) =>
         h(
           'div',
-          { className: ['ss-row', look.lines.has(row.line) && 'ss-hl'].filter(Boolean) },
+          {
+            className: ['ss-row', look.lines.has(row.line) && 'ss-hl'].filter(Boolean),
+            // A long command goes on under its own start, not under the prompt.
+            ...(row.prompt && row.typed && { style: `--at:${row.prompt.length + 1}` }),
+          },
           row.prompt && h('span', { className: ['ss-prompt'] }, `${row.prompt} `),
-          paint([{ text: row.text }], marked(row.text, look.marks)),
+          // Split on a captured pattern, every second part is an option.
+          paint(row.text.split(FLAG).map((text, i) => ({ text, kind: i % 2 ? 'flag' : undefined })), marked(row.text, look.marks)),
         ),
       ),
     ),
-    copy.trim() && copyButton(copy, 'คัดลอก'),
+    copy.trim() && copies(copy, 'คัดลอก', 'blk-btn-text'),
   );
 }
 
@@ -336,14 +413,15 @@ export function render(source: string, meta: Meta): Hast {
   const commands = entries.flatMap((entry) => (entry.kind === 'command' && typedText(entry.rows).trim() ? [typedText(entry.rows)] : []));
   return card(
     // With a single command its own button already copies everything.
-    { kind: 'session', title: meta.title ?? titleOf(entries), actions: [commands.length > 1 && copyButton(commands.join('\n'), 'คัดลอกทุกคำสั่ง')] },
+    { kind: 'session', title: meta.title ?? titleOf(entries), actions: [commands.length > 1 && copies(commands.join('\n'), 'คัดลอกทุกคำสั่ง', 'blk-btn-primary')] },
     h(
       'div',
       { className: ['ss-body'] },
       entries.flatMap((entry) => {
         if (entry.kind === 'note') return entry.text.trim() ? [h('p', { className: ['ss-note'] }, inline(entry.text.trim()))] : [];
         if (entry.kind === 'command') return [command(entry.rows, look)];
-        return entry.blocks.map((block) => (block.title === undefined ? listing(block.lines, look) : section(block.title, block.lines, look)));
+        const blocks = entry.blocks.map((block) => (block.title === undefined ? listing(block.lines, look) : section(block.title, block.lines, look)));
+        return [h('div', { className: ['ss-panel', 'blk-panel'] }, blocks)];
       }),
     ),
   );

@@ -275,7 +275,11 @@ export function parseChecksec(text: string, line = 1): Protection[] {
 /** Lucide's shield with a check, a half, or a cross inside: the state reads without colour too. */
 const SHIELD =
   'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z';
-const SIGNS: Record<Level, string> = { safe: 'm9 12 2 2 4-4', partial: 'M12 22V2', weak: 'm14.5 9.5-5 5m0-5 5 5' };
+const SIGNS: Record<Level, string> = {
+  safe: 'm8 12 3 3 5-6',
+  partial: 'M4 12h16v1c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9z',
+  weak: 'm15 9-6 6m0-6 6 6',
+};
 
 function badge(item: Protection): Hast {
   const kind = KINDS[item.id];
@@ -283,23 +287,27 @@ function badge(item: Protection): Hast {
   return h(
     'span',
     { className: ['cs-badge'], dataLevel: item.level, title: `${kind.name} ${word}: ${kind.what}` },
-    h(
-      'svg',
-      {
-        className: ['cs-icon'],
-        viewBox: '0 0 24 24',
-        fill: 'none',
-        stroke: 'currentColor',
-        strokeWidth: 2,
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
-        ariaHidden: 'true',
-      },
-      h('path', { d: SHIELD }),
-      h('path', { d: SIGNS[item.level] }),
-    ),
     h('span', { className: ['cs-name'] }, kind.name),
-    h('span', { className: ['cs-state'] }, word),
+    h(
+      'span',
+      { className: ['cs-state'] },
+      h(
+        'svg',
+        {
+          className: ['cs-icon'],
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          ariaHidden: 'true',
+        },
+        h('path', { d: SHIELD }),
+        h('path', { d: SIGNS[item.level], ...(item.level === 'partial' && { fill: 'currentColor' }) }),
+      ),
+      word,
+    ),
   );
 }
 

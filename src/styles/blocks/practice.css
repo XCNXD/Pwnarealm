@@ -10,336 +10,372 @@ pwn-progress {
 
 /* The answer area, shared by both blocks. */
 .pr-body {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-}
-.pr-body > *,
-.pr-body form > * {
-  min-width: 0;
+  padding: var(--blk-s4) var(--blk-pad) var(--blk-pad);
+  overflow-wrap: anywhere;
 }
 .pr-body p {
   margin: 0;
 }
-.pr-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-/* Tall enough for a thumb. */
-.pr-row .blk-btn {
-  height: 2.5rem;
-  padding-inline: 1rem;
-}
-/* Black on the theme colour, as on the site's own primary buttons: white does not read on it in a light theme. */
-.pr-submit {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: #000;
-}
-.pr-submit:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 85%, #fff);
+.pr-body .blk-btn-solid {
+  padding-inline: var(--blk-s5);
+  font-size: var(--blk-fs-body);
 }
 .pr-input {
   width: 100%;
-  height: 2.5rem;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding-inline: 0.75rem;
-  /* 16px: anything smaller makes iOS zoom the page when the field is focused. */
-  font: 1rem var(--font-mono);
+  min-width: 0;
+  height: var(--blk-h);
+  border: 1px solid var(--blk-neutral);
+  border-radius: var(--blk-r-cell);
+  background: var(--blk-panel);
+  padding-inline: var(--blk-s3);
+  /* Body size keeps iOS from zooming the page when the field takes focus. */
+  font: var(--blk-fs-body) var(--font-mono);
   color: var(--text);
 }
 .pr-input::placeholder {
   color: var(--text-muted);
   opacity: 1;
 }
-.pr-input:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+.pr-input:focus-visible,
+.ch-file:focus-visible,
+.ch-command code:focus-visible,
+.qz-option:has(:focus-visible) {
+  outline: 2px solid var(--blk-ring);
+  outline-offset: 2px;
 }
-.pr-out {
-  display: grid;
-  gap: 0.5rem;
-}
-/* The line is always there, so the verdict does not push the page down when it appears. */
 .pr-result {
-  min-height: 1.5rem;
-  font-size: 0.875rem;
   font-weight: 600;
-  line-height: 1.5rem;
   color: var(--text-muted);
+}
+pwn-solve:not([data-solved]) .pr-result:not(:empty) {
+  margin-top: var(--blk-s2);
 }
 pwn-solve[data-state='wrong'] .pr-result {
   color: var(--blk-red-ink);
 }
-pwn-solve[data-state='right'] .pr-result {
-  color: var(--blk-green-ink);
-}
-.pr-result .qz-feedback {
-  display: block;
-  font-weight: 400;
-  color: var(--text);
-}
-
-/* Solved: a green frame and light, the badge in the bar, and nothing left to type into. */
+pwn-solve[data-solved] :is(.blk-btn-solid, .pr-input, .ch-label),
 .pr-done {
   display: none;
-  border-radius: 999px;
-  background: color-mix(in oklch, var(--blk-green) 18%, transparent);
-  padding: 0.1rem 0.6rem;
-  font: 600 0.75rem var(--font-sans);
+}
+.blk-quiz:has([data-solved]) .pr-done,
+[data-solved] .ch-flag .pr-result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--blk-s2);
+  font-family: var(--font-sans);
+  font-weight: 600;
   color: var(--blk-green-ink);
 }
-.blk:has(pwn-solve[data-solved]) {
-  border-color: color-mix(in oklch, var(--blk-green) 55%, var(--card-border));
+.pr-done::before,
+[data-solved] .ch-flag .pr-result::before,
+.ch-command [data-copied] span {
+  width: 0.85em;
+  height: 0.5em;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-15%) rotate(-45deg);
+  content: '';
 }
-.blk:has(pwn-solve[data-solved]) > .blk-bar::before {
-  background: var(--blk-green);
-  box-shadow: 0 0 0.5rem var(--blk-green);
-}
-.blk:has(pwn-solve[data-solved]) .pr-done {
-  display: inline-block;
-}
-pwn-solve[data-solved] :is(.pr-submit, .pr-input, label.ch-label) {
-  display: none;
+@container (max-width: 34rem) {
+  .pr-body :is(.pr-input, .blk-btn-solid) {
+    min-height: 44px;
+  }
 }
 
 /* ```challenge */
-.ch-kind {
-  margin-inline-end: 0.5rem;
-  border-radius: 999px;
-  background: var(--primary-soft);
-  padding: 0.1rem 0.6rem;
-  font-size: 0.75rem;
+.ch-kind,
+.blk-quiz .blk-title {
+  font-size: var(--blk-fs-small);
   font-weight: 600;
-  color: var(--primary-strong);
+  color: var(--text-muted);
 }
 .ch-level {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--blk-s2);
   font-family: var(--font-sans);
 }
-/* Inks: a pip is a dot of 8px, which the plain hues are too pale to show on a light bar. */
-.ch-level[data-level='1'] { --c: var(--blk-green-ink); }
-.ch-level[data-level='2'] { --c: var(--blk-gold-ink); }
-.ch-level[data-level='3'] { --c: var(--blk-red-ink); }
-.ch-level[data-level='4'] { --c: var(--blk-violet-ink); }
+.ch-level[data-level='1'] { --c: var(--blk-teal-ink); }
+.ch-level[data-level='2'] { --c: var(--blk-ochre-ink); }
+.ch-level[data-level='3'] { --c: var(--blk-terracotta-ink); }
+.ch-level[data-level='4'] { --c: var(--blk-lavender-ink); }
 .ch-pips {
   display: inline-flex;
-  gap: 0.2rem;
+  gap: var(--blk-s1);
 }
 .ch-pips i {
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 1px solid var(--c);
-  border-radius: 50%;
+  width: var(--blk-s2);
+  height: var(--blk-s2);
+  border-radius: var(--blk-r-pill);
+  background: var(--blk-hair);
 }
 .ch-pips .on {
   background: var(--c);
 }
-.ch-row {
+.blk-challenge .pr-body {
   display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--blk-s5);
+  padding-top: 0;
 }
-.ch-label {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-muted);
+.ch-task {
+  display: grid;
+  gap: var(--blk-s2);
 }
-.ch-files {
+.ch-title {
+  font-size: var(--blk-fs-hero);
+  font-weight: 750;
+}
+.ch-goal {
+  font-size: var(--blk-fs-lead, 1.125rem);
+  font-weight: 500;
+}
+.ch-goal,
+.qz-question {
+  text-wrap: balance;
+}
+.ch-goal code,
+.qz-question code {
+  display: inline-block;
+  max-width: 100%;
+}
+.ch-resources {
+  padding: 0 var(--blk-s3);
+}
+.ch-resources > * + *,
+.ch-hint + .ch-hint {
+  border-top: 1px solid var(--blk-hair);
+}
+.ch-file,
+.ch-command {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: var(--blk-s2);
+  min-height: calc(var(--blk-h) + var(--blk-s4));
+  padding-block: var(--blk-s2);
 }
 .ch-file {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  max-width: 100%;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding-inline: 0.75rem;
-  font: 500 0.8125rem var(--font-mono);
-  overflow-wrap: anywhere;
+  font: 600 var(--blk-fs-body)/1.5 var(--font-mono);
   color: var(--text);
-  transition: border-color 0.2s;
 }
 .ch-file::before {
   flex: none;
-  width: 1em;
-  height: 1em;
-  background: var(--primary);
+  width: 1.25em;
+  height: 1.25em;
+  background: var(--blk-gold-ink);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3'/%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") center / contain no-repeat;
   content: '';
 }
 .ch-file:hover {
-  border-color: var(--primary);
-}
-.ch-file:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-/* A command line: the text scrolls sideways inside its row, the copy button stays in reach. */
-.ch-command {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding: 0.25rem 0.3rem 0.25rem 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .ch-command code {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  border-radius: 0;
   background: none;
-  padding: 0.25rem 0;
-  font: 0.8125rem/1.6 var(--font-mono);
+  padding: 0;
+  font: 500 var(--blk-fs-body)/1.6 var(--font-mono);
   white-space: pre;
   color: var(--text);
   scrollbar-width: thin;
 }
-/* The prompt is drawn, not written, so selecting the line never copies it. */
-.ch-command code::before {
-  color: var(--text-muted);
-  content: '$ ';
+/* A drawn prompt stays out of both the selection and the copied command. */
+.ch-command::before {
+  align-self: flex-start;
+  padding-top: calc((var(--blk-h) - 1lh) / 2);
+  font-family: var(--font-mono);
+  color: var(--blk-mono-muted);
+  user-select: none;
+  content: '$';
 }
-.ch-hints {
-  display: grid;
-  gap: 0.4rem;
+.ch-command .blk-btn {
+  border-color: transparent;
+  background: none;
+  padding: 0;
+  color: var(--blk-gold-ink);
 }
-.ch-hint {
-  border: 1px dashed var(--card-border);
-  border-radius: 0.5rem;
-  padding-inline: 0.75rem;
+.ch-command [data-copied] {
+  color: var(--blk-green-ink);
 }
-.ch-hint > summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
+.ch-command .blk-btn span {
+  display: block;
+  margin: auto;
 }
-.ch-hint > summary::before {
-  width: 0.4rem;
-  height: 0.4rem;
-  border: solid var(--text-muted);
-  border-width: 0 2px 2px 0;
-  rotate: -45deg;
-  transition: rotate 0.2s;
-  content: '';
-}
-.ch-hint[open] > summary::before {
-  rotate: 45deg;
-}
-.ch-hint > summary:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.ch-command .blk-btn:not([data-copied]) > span {
+  width: 1.4em;
+  height: 1.4em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2'/%3E%3Cpath d='M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .ch-hint > p {
-  padding-bottom: 0.6rem;
+  padding: var(--blk-s1) 0 var(--blk-s3) var(--blk-s5);
 }
 .ch-flag {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.4rem 0.5rem;
-  border-top: 1px solid var(--card-border);
-  padding-top: 0.75rem;
+  column-gap: var(--blk-s3);
 }
-.ch-flag > :is(.ch-label, .pr-out) {
+.ch-flag .pr-row {
   grid-column: 1 / -1;
 }
+[data-solved] .ch-flag .pr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-green-tint);
+  padding: var(--blk-s1) var(--blk-s3);
+}
+.ch-flag .blk-btn-text {
+  color: var(--blk-green-ink);
+}
+@container (max-width: 42rem) {
+  .ch-command {
+    align-items: flex-start;
+  }
+  .ch-command code {
+    padding-block: calc((var(--blk-h) - 1lh) / 2);
+    font-size: var(--blk-fs-small);
+    white-space: pre-wrap;
+  }
+  .ch-command code span {
+    display: inline-block;
+    max-width: 100%;
+  }
+}
+@container (max-width: 34rem) {
+  .ch-title {
+    font-size: var(--blk-fs-lead, 1.125rem);
+  }
+}
 @container (max-width: 28rem) {
-  .ch-row,
   .ch-flag {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ch-flag .blk-btn-solid {
+    margin-top: var(--blk-s2);
   }
 }
 
 /* ```quiz */
 .qz-question {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--blk-s2);
+  font-size: var(--blk-fs-lead, 1.125rem);
   font-weight: 600;
   line-height: 1.6;
 }
+.blk-quiz :is(.qz-options, .pr-input, .blk-btn-solid),
+.pr-body .qz-answer:not(:empty),
+.qz-why {
+  margin-top: var(--blk-s4);
+}
 .qz-options {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--blk-s2);
 }
 .qz-note {
-  font-size: 0.8125rem;
+  font-size: var(--blk-fs-small);
   color: var(--text-muted);
 }
 .qz-option {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  min-height: 2.75rem;
-  border: 1px solid var(--card-border);
-  border-radius: 0.5rem;
-  background: var(--card-bg);
-  padding: 0.55rem 0.75rem;
-  line-height: 1.6;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--blk-s3);
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-tile);
+  padding: var(--blk-s4);
+  font-weight: 500;
   cursor: pointer;
-  transition:
-    background-color 0.2s,
-    border-color 0.2s;
-}
-.qz-option > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  transition: background-color 0.2s;
 }
 .qz-option input {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  margin: 0;
-  accent-color: var(--primary);
-  translate: 0 0.15rem;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin: 0.125em 0 0;
+  border: 2px solid var(--text-muted);
+  border-radius: var(--blk-r-cell);
+  cursor: inherit;
 }
-.qz-option:hover:not(:has(:disabled)),
-.qz-option:has(:checked) {
-  border-color: var(--primary);
+.qz-option [type='radio'] {
+  border-radius: var(--blk-r-pill);
 }
-.qz-option:has(:checked) {
-  background: color-mix(in oklch, var(--primary) 10%, var(--card-bg));
+.qz-option:not([data-mark]):has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--blk-ring);
 }
-.qz-option:has(:focus-visible) {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+.qz-option:not([data-mark]):hover input:enabled,
+.qz-option input:checked {
+  border-color: var(--blk-ring);
+}
+.qz-option input:checked::before {
+  width: 60%;
+  height: 60%;
+  border-radius: inherit;
+  background: var(--blk-ring);
+  content: '';
 }
 .qz-option:has(:disabled) {
   cursor: default;
 }
 .qz-option[data-mark='right'] {
-  border-color: var(--blk-green);
-  background: color-mix(in oklch, var(--blk-green) 12%, var(--card-bg));
+  --ink: var(--blk-green-ink);
+  background: var(--blk-green-tint);
 }
 .qz-option[data-mark='wrong'] {
-  border-color: var(--blk-red);
-  background: color-mix(in oklch, var(--blk-red) 12%, var(--card-bg));
+  --ink: var(--blk-red-ink);
+  background: var(--blk-red-tint);
 }
-.qz-why {
+.qz-option[data-mark] input {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--blk-card);
+  opacity: 1;
+}
+.qz-option[data-mark] input::before {
+  width: 1em;
+  height: 1em;
+  border-radius: 0;
+  background: currentColor;
+  clip-path: polygon(8% 53%, 20% 41%, 40% 62%, 81% 15%, 94% 26%, 41% 87%);
+}
+.qz-option[data-mark='wrong'] input::before {
+  clip-path: polygon(12% 24%, 24% 12%, 50% 38%, 76% 12%, 88% 24%, 62% 50%, 88% 76%, 76% 88%, 50% 62%, 24% 88%, 12% 76%, 38% 50%);
+}
+.qz-feedback {
+  grid-column: 2;
+  margin-top: var(--blk-s1);
+  font-weight: 400;
+  color: var(--ink);
+}
+.qz-answer {
+  border-radius: var(--blk-r-panel);
+  background: var(--blk-green-tint);
+  padding: var(--blk-s3) var(--blk-s4);
+  white-space: pre-wrap;
+}
+.qz-answer:empty {
+  display: none;
+}
+.qz-why:not([hidden]) {
   display: grid;
-  gap: 0.35rem;
-  border-left: 3px solid var(--blk-green);
-  border-radius: 0 0.5rem 0.5rem 0;
-  background: color-mix(in oklch, var(--blk-green) 10%, transparent);
-  padding: 0.5rem 0.75rem;
+  gap: var(--blk-s2);
+}
+.blk-quiz .blk-btn-text {
+  margin-top: var(--blk-s4);
+}
+@media (forced-colors: active) {
+  .qz-option input {
+    appearance: auto;
+  }
+  .qz-option input:checked::before {
+    content: none;
+  }
 }
 
 /* Reading progress: ticks and counts in the lesson lists, and the button under a lesson. */
@@ -413,8 +449,8 @@ pwn-solve[data-solved] :is(.pr-submit, .pr-input, label.ch-label) {
   color: transparent;
 }
 .pg-toggle[aria-pressed='true'] {
-  border-color: color-mix(in oklch, var(--blk-green) 55%, var(--card-border));
-  background: color-mix(in oklch, var(--blk-green) 12%, var(--card-bg));
+  border-color: color-mix(in oklab, var(--blk-green) 55%, var(--card-border));
+  background: color-mix(in oklab, var(--blk-green) 12%, var(--card-bg));
 }
 .pg-toggle[aria-pressed='true'] .pg-box {
   border-color: var(--blk-green-ink);
@@ -514,7 +550,7 @@ pwn-progress:not(:defined) .pg-toggle {
   content: '→';
 }
 .gl-tip > .gl-more:is(:hover, :focus-visible) {
-  background: color-mix(in oklch, var(--primary) 30%, var(--card-bg));
+  background: color-mix(in oklab, var(--primary) 30%, var(--card-bg));
 }
 /* [[name]] that glossary.yaml does not have: loud, so it is fixed before publishing. */
 .gl-unknown {
@@ -525,8 +561,6 @@ pwn-progress:not(:defined) .pg-toggle {
 
 @media (prefers-reduced-motion: reduce) {
   .qz-option,
-  .ch-file,
-  .ch-hint > summary::before,
   .pg-toggle {
     transition: none;
   }
@@ -534,15 +568,15 @@ pwn-progress:not(:defined) .pg-toggle {
 /* Only the script can check an answer. Without it the question still reads; what cannot work makes way for the reason. */
 @media (scripting: none) {
   .pr-row,
-  .pr-out,
+  .pr-body .blk-btn-solid,
   .pr-input,
   .ch-flag {
     display: none;
   }
   pwn-solve::after {
     display: block;
-    padding: 0 1rem 1rem;
-    font-size: 0.8125rem;
+    padding: 0 var(--blk-pad) var(--blk-pad);
+    font-size: var(--blk-fs-small);
     color: var(--text-muted);
     content: 'เปิด JavaScript เพื่อตรวจคำตอบ';
   }
@@ -552,11 +586,13 @@ pwn-progress:not(:defined) .pg-toggle {
 }
 /* On paper: the question, its options and a verdict already given; nothing to press, and words without the mark of a tooltip. */
 @media print {
-  .pr-row,
   .pr-input,
-  .ch-flag,
+  .ch-label,
   .pg-toggle {
     display: none;
+  }
+  .qz-option input {
+    print-color-adjust: exact;
   }
   .ch-command code {
     overflow: visible;

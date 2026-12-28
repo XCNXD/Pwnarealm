@@ -93,6 +93,11 @@ export function takeColor(text: string): { text: string; color?: string } {
  */
 export interface Page {
   exercises: Set<string>;
+  /**
+   * Every ```bits block of the document that has an id, with the names it gives to values. Read
+   * before any block is drawn, so a ```graph block above the ```bits block it watches knows them too.
+   */
+  bits: Map<string, Map<number, string>>;
 }
 
 /** Takes an exercise id for one block; a second block asking for it is told so on `line`. */

@@ -9,12 +9,10 @@
  * ← and → when it has no steps), and ← and → change the step from anywhere inside it.
  */
 import { BlockError } from '../lib/blocks/shared.ts';
-import { STOPS, bytesOf, hex, inputText, parse, pour, rowBytes } from '../lib/blocks/memory.ts';
-import type { CellState, Diagram, Frame, Group, Input, State } from '../lib/blocks/memory.ts';
+import { bytesOf, hex, inputText, parse, pour, rowBytes } from '../lib/blocks/memory.ts';
+import type { CellState, Diagram, Group, Input, State } from '../lib/blocks/memory.ts';
 
 const STEP_MS = 1800;
-/** Horizontal room, in px, that one frame bracket and its label take beside the rows. */
-const FRAME_SLOT = 44;
 /** Distance, in px, between two arrow arcs that run side by side. */
 const LANE = 12;
 /** Length of an arrowhead, in px. */
@@ -65,7 +63,8 @@ function arc(a: Anchor, b: Anchor, lane: number) {
 
 /** A curve between cells of different groups that leaves and arrives square to their edges. */
 function curve(a: Anchor, b: Anchor) {
-  const reach = Math.max(16, Math.min(56, Math.hypot(b.x - a.x, b.y - a.y) * 0.4));
+  // The middle of a cross-group curve must stay inside the three-lane gutter.
+  const reach = Math.max(16, Math.min(3 * LANE + HEAD, Math.hypot(b.x - a.x, b.y - a.y) * 0.4));
   const x = b.x + b.nx * (HEAD - 1);
   const y = b.y + b.ny * (HEAD - 1);
   return `M${fix(a.x)} ${fix(a.y)}C${fix(a.x + a.nx * reach)} ${fix(a.y + a.ny * reach)} ${fix(x + b.nx * reach)} ${fix(y + b.ny * reach)} ${fix(x)} ${fix(y)}`;
@@ -94,6 +93,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, className: string): S
 
 function button(className: string, label: string, title: string, run: () => void) {
   const b = el('button', className, label);
+  if (!label && title) b.setAttribute('aria-label', title);
   b.type = 'button';
   b.title = title;
   b.addEventListener('click', run);
@@ -112,22 +112,58 @@ function ascii(texts: string[]) {
   return rowBytes(texts)?.map((byte) => (byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : '.')).join('') ?? '';
 }
 
-/** What a debugger would tell you about a value: its ASCII, and the number behind little-endian bytes. */
-function decode(cell: CellState): string[] {
-  const texts = cell.tokens.map((t) => t.text);
+/** A row of bytes is read least significant byte first. Longer runs have no single word value. */
+function details(id: string, state: State, before: State | undefined, playground: boolean) {
+  const cell = state.cells.get(id)!;
+  const old = before?.cells.get(id);
+  const texts = cell.tokens.map((token) => token.text);
   const chars = ascii(texts);
-  if (chars) {
-    const facts = [`ASCII "${chars}"`];
-    if (texts.length <= 8) facts.push(`little endian = 0x${[...texts].reverse().join('').toLowerCase()}`);
-    return facts;
-  }
-  // A `0x…` number: the bytes of its stack slot, the same ones a playground writes over.
+  const word = chars && texts.length <= 8 ? `0x${texts.slice().reverse().join('').toLowerCase()}` : '';
   const bytes = bytesOf(cell);
-  return bytes ? [`ใน memory (little endian): ${bytes.map(hex).join(' ')}`] : [];
+  const parts: HTMLElement[] = [el('div', 'blk-insp-name', id)];
+  if (word || !chars) parts.push(el('div', 'blk-insp-value', word || valueOf(cell) || 'ว่าง'));
+  if (bytes) {
+    const was = old && !old.hidden ? bytesOf(old) : undefined;
+    // A partial write needs byte marks. A whole word already has the row's tick.
+    const partial = was && bytes.some((byte, i) => was[i] === byte);
+    const group = el('div', 'mv-order');
+    const row = el('div', 'blk-bytes');
+    bytes.forEach((byte, i) => {
+      const box = el('span', 'blk-byte', hex(byte));
+      if (partial && was[i] !== byte) box.dataset.changed = '';
+      if (playground && chars) {
+        box.dataset.color = cell.tokens[i].color;
+        box.toggleAttribute('data-nul', !!cell.tokens[i].nul);
+      }
+      row.append(box);
+    });
+    group.append(el('div', '', chars && !word ? 'ไบต์ในหน่วยความจำ' : 'ไบต์ในหน่วยความจำ (little endian)'), row);
+    parts.push(group);
+  }
+  const facts = el('dl', 'blk-facts blk-insp-part');
+  const fact = (name: string, value: string) => facts.append(el('dt', '', name), el('dd', 'blk-mono', value));
+  if (chars) fact('ASCII', chars);
+  if (old && !old.hidden && valueOf(old) !== valueOf(cell)) fact(playground ? 'ค่าเดิม' : 'ก่อนขั้นนี้', valueOf(old) || 'ว่าง');
+  const arrow = state.arrows.get(id);
+  if (arrow) fact('ชี้ไปที่', arrow.to);
+  if (facts.childElementCount) parts.push(facts);
+  return parts;
 }
 
-const POINTER_HUES: Record<string, string> = { rsp: 'var(--mv-gold)', esp: 'var(--mv-gold)', rbp: 'var(--mv-blue)', ebp: 'var(--mv-blue)', rip: 'var(--mv-green)', eip: 'var(--mv-green)' };
-const OTHER_HUES = ['oklch(0.72 0.15 310)', 'oklch(0.78 0.12 200)', 'oklch(0.75 0.15 20)'];
+const POINTER_COLORS: Record<string, string> = { rsp: 'gold', esp: 'gold', rbp: 'blue', ebp: 'blue', rip: 'green', eip: 'green' };
+const OTHER_HUES = ['lavender', 'teal', 'terracotta', 'ochre', 'slate'];
+
+/** Slices of the same variable keep one identity. An explicit state colour always wins. */
+function identities(group: Group) {
+  const hues = new Map<string, string>();
+  const palette = group.bytes ? ['slate', 'lavender', 'ochre', 'teal', 'terracotta'] : ['teal', 'lavender', 'ochre', 'slate', 'terracotta'];
+  return group.cells.map((id) => {
+    const variable = id.replace(/(?:\[[^\]]*\])+$/, '');
+    if (!group.bytes && variable === id) return '';
+    if (!hues.has(variable)) hues.set(variable, palette[hues.size % palette.length]);
+    return hues.get(variable)!;
+  });
+}
 
 interface CellView {
   root: HTMLElement;
@@ -136,6 +172,7 @@ interface CellView {
   note: HTMLElement;
   /** In a `bytes` group, where chips and arrows go under the boxes instead of beside the row. */
   under: boolean;
+  hue: string;
   /** Px its group keeps free for arrows, between the cells and whatever lies further out. */
   room: number;
   /** What the value currently shows, to tell which tokens a step changes. */
@@ -163,7 +200,7 @@ function draw({ line, head }: ArrowView) {
   head.animate({ opacity: [0, 0, 1], offset: [0, 0.8, 1] }, 450);
 }
 
-/** Numbers the details line of each diagram, for the cells to name it as their description. */
+/** Give each inspector a unique id so the cells can name it as their description. */
 let inspectIds = 0;
 
 class PwnMemory extends HTMLElement {
@@ -179,10 +216,9 @@ class PwnMemory extends HTMLElement {
   #arrows = new Map<string, ArrowView>();
   /** Per state: the lane of every arrow that stays inside its group. */
   #lanes: Map<string, number>[] = [];
-  /** `offset` is where the bracket starts, measured from the right edge of its rows. */
-  #frames: { frame: Frame; node: HTMLElement; offset: number }[] = [];
   /** Lines of the linked code block, by the number a `line:` refers to. */
   #codeLines = new Map<number, HTMLElement>();
+  #codeWindow?: HTMLElement;
   #stage!: HTMLElement;
   #inspect!: HTMLElement;
   #caption!: HTMLElement;
@@ -216,18 +252,29 @@ class PwnMemory extends HTMLElement {
       return;
     }
     this.querySelector('.mv-error')?.remove();
+    this.classList.add('blk');
     try {
       this.#diagram = parse(source.textContent ?? '');
       this.#build(this.#linkedCode());
     } catch (err) {
       if (!(err instanceof BlockError)) throw err;
-      this.prepend(el('p', 'mv-error', `memory: บรรทัด ${err.line}: ${err.message}`));
+      const error = el('div', 'mv-error blk-error');
+      error.setAttribute('role', 'alert');
+      error.append(el('p', '', `memory: บรรทัด ${err.line}: ${err.message}`));
+      this.prepend(error);
       return;
     }
     // A step named in the address is `arrive`'s to open: during a page navigation the address is still the old one here.
     this.#step = Math.min(this.#remembered(), this.#diagram.states.length - 1);
     this.#reserve();
     this.#resize.observe(this.#stage);
+    // The final mono face can change a chip's width or move a byte onto a new line
+    // without changing the width the ResizeObserver watches.
+    if (document.fonts.status === 'loading') {
+      document.fonts.ready.then(() => {
+        if (this.isConnected) this.#reserve();
+      });
+    }
   }
 
   disconnectedCallback() {
@@ -298,13 +345,13 @@ class PwnMemory extends HTMLElement {
     if (d.title) this.setAttribute('aria-label', d.title);
     if (d.id) this.dataset.id = d.id;
 
-    const bar = el('div', 'mv-bar');
-    this.#count = el('span', 'mv-count');
-    bar.append(el('span', 'mv-title', d.title || 'memory'), this.#count);
+    const bar = el('div', 'mv-bar blk-bar');
+    this.#count = el('span', 'mv-count blk-actions');
+    bar.append(el('span', 'mv-title blk-title', d.title || 'หน่วยความจำ'), this.#count);
 
     this.#stage = el('div', 'mv-stage');
     this.#stage.addEventListener('scroll', () => this.#cue(), { passive: true });
-    this.#inspect = el('div', 'mv-inspect');
+    this.#inspect = el('div', 'mv-inspect blk-insp');
     this.#inspect.id = `mv-inspect-${++inspectIds}`;
     this.#lanes = d.states.map((state) => lanesOf(state, d.groups));
     for (const group of d.groups) {
@@ -317,20 +364,56 @@ class PwnMemory extends HTMLElement {
       );
       const room = this.#arrowRoom(group);
       section.style.setProperty('--slots', String(slots));
-      section.style.setProperty('--frames', String(group.frames.length));
+      if (d.states.some((state) => group.cells.some((id) => state.cells.get(id)!.hidden))) section.classList.add('mv-folding');
       section.style.setProperty('--arrow-room', `${room}px`);
-      for (const id of group.cells) {
+      const hues = identities(group);
+      // Even grid rows are cells. The intervening rows take frame names on narrow cards.
+      const heading = el('div', 'mv-heading');
+      if (group.title) heading.append(el('p', 'mv-group-title', group.title));
+      if (!group.bytes) {
+        const frames = group.frames;
+        const columns = ' auto'.repeat(frames.length);
+        body.style.gridTemplateColumns = `minmax(0, 1fr) var(--arrow-room)${columns}`;
+        const labels = new Map([[0, heading]]);
+        frames.forEach(({ from, to, title }, slot) => {
+          const ends = [group.cells.indexOf(from), group.cells.indexOf(to)];
+          const start = Math.min(...ends);
+          const bracket = el('div', 'mv-frame');
+          bracket.style.gridArea = `${2 * start + 2} / ${3 + slot} / ${2 * Math.max(...ends) + 3}`;
+          bracket.append(el('span', '', title));
+          body.append(bracket);
+          let line = labels.get(start);
+          if (!line) {
+            line = el('div', 'mv-heading');
+            line.style.gridRow = String(2 * start + 1);
+            labels.set(start, line);
+            body.append(line);
+          }
+          line.append(el('span', 'mv-frame-title', title));
+          if (frames.length > 1 || title.length > 7) section.classList.add('mv-compact');
+        });
+      }
+      group.cells.forEach((id, index) => {
         const view: CellView = {
-          root: el('div', 'mv-cell'),
+          root: el('div', group.bytes ? 'mv-cell' : 'mv-cell blk-cell'),
           value: el('span', 'mv-value'),
           ascii: el('span', 'mv-ascii'),
           note: el('span', 'mv-note'),
           under: group.bytes,
+          hue: hues[index],
           room,
           texts: [],
           shown: '',
         };
-        view.root.append(el('span', 'mv-label', id), view.value, view.ascii, view.note);
+        const data = el('div', 'mv-data');
+        const line = el('div', 'mv-line');
+        line.append(view.value, view.ascii);
+        data.append(el('span', 'mv-label', id), line);
+        if (group.bytes) data.append(view.note);
+        else line.append(view.note);
+        view.root.append(data);
+        if (group.bytes) view.value.classList.add('blk-cell');
+        else view.root.style.gridRow = String(2 * index + 2);
         view.root.tabIndex = -1;
         // Read out after the cell itself: the details are filled in on focus.
         view.root.setAttribute('aria-describedby', this.#inspect.id);
@@ -343,22 +426,18 @@ class PwnMemory extends HTMLElement {
         });
         body.append(view.root);
         this.#cells.set(id, view);
-      }
-      if (group.title) section.append(el('p', 'mv-group-title', group.title));
+      });
+      if (heading.childElementCount) section.append(heading);
       section.append(body);
       this.#stage.append(section);
-      group.frames.forEach((frame, slot) => {
-        const node = el('div', 'mv-frame');
-        node.append(el('span', '', frame.title));
-        this.#frames.push({ frame, node, offset: (slot - group.frames.length) * FRAME_SLOT + 8 });
-        this.#stage.append(node);
-      });
     }
     let others = 0;
     for (const name of new Set(d.states.flatMap((s) => [...s.pointers.keys()]))) {
-      const chip = el('span', 'mv-ptr', `${name} →`);
+      const chip = el('span', 'mv-ptr blk-pill', name);
       chip.dataset.hidden = '';
-      chip.style.setProperty('--mv-p', POINTER_HUES[name.toLowerCase()] ?? OTHER_HUES[others++ % OTHER_HUES.length]);
+      const key = name.toLowerCase();
+      if (Object.hasOwn(POINTER_COLORS, key)) chip.dataset.color = POINTER_COLORS[key];
+      else chip.dataset.hue = OTHER_HUES[others++ % OTHER_HUES.length];
       this.#chips.set(name, chip);
       this.#stage.append(chip);
     }
@@ -377,7 +456,7 @@ class PwnMemory extends HTMLElement {
 
     const layout = el('div', 'mv-layout');
     if (code) {
-      const holder = el('div', 'mv-code');
+      const holder = el('div', 'mv-code blk-code');
       holder.append(code);
       layout.append(holder);
       this.#linkCode(code);
@@ -389,18 +468,21 @@ class PwnMemory extends HTMLElement {
     this.#caption.hidden = d.captions.every((caption) => !caption) && !d.input?.rules.length;
 
     const controls = el('div', 'mv-controls');
-    this.#prev = button('mv-btn', '←', 'ขั้นก่อนหน้า', () => this.goTo(this.#step - 1));
-    this.#next = button('mv-btn', '→', 'ขั้นถัดไป', () => this.goTo(this.#step + 1));
-    this.#play = button('mv-btn mv-play', '', '', () => this.#toggle());
-    const track = el('div', 'mv-track');
+    this.#prev = button('mv-btn blk-btn', '←', 'ขั้นก่อนหน้า', () => this.goTo(this.#step - 1));
+    this.#next = button('mv-btn blk-btn', '→', 'ขั้นถัดไป', () => this.goTo(this.#step + 1));
+    this.#play = button('mv-btn mv-play blk-btn blk-btn-primary', '', '', () => this.#toggle());
+    const track = el('div', 'mv-track blk-scroll');
     this.#segments = d.states.map((_, i) => button('mv-seg', '', i === 0 ? 'เริ่มต้น' : `ขั้นที่ ${i}`, () => this.goTo(i)));
     track.append(...this.#segments);
     controls.append(this.#prev, track, this.#next, this.#play);
     controls.hidden = last === 0;
 
-    // The cell details go last: their height varies, and nothing below them can be pushed around.
-    this.replaceChildren(bar, layout, this.#caption, controls, ...(d.input ? [this.#buildEntry(d.input)] : []), this.#inspect);
-    this.style.setProperty('--frame-slot', `${FRAME_SLOT}px`);
+    const footer = el('div', 'mv-footer');
+    if (d.input) footer.append(this.#buildEntry(d.input));
+    footer.append(this.#caption, controls);
+    footer.hidden = !d.input && this.#caption.hidden && controls.hidden;
+    layout.append(footer, this.#inspect);
+    this.replaceChildren(bar, layout);
 
     this.addEventListener('keydown', (e) => this.#key(e));
   }
@@ -481,7 +563,7 @@ class PwnMemory extends HTMLElement {
     });
     const slide = el('label', 'mv-slide');
     slide.append(el('span', '', 'เติม A'), slider);
-    const clear = button('mv-btn', 'ล้าง', 'กลับไปค่าเริ่มต้น', () => {
+    const clear = button('mv-btn blk-btn', 'ล้าง', 'กลับไปค่าเริ่มต้น', () => {
       field.value = input.start;
       this.#show(0, true);
     });
@@ -490,12 +572,14 @@ class PwnMemory extends HTMLElement {
 
     this.#entry = { field, slider, stats };
     const panel = el('div', 'mv-input');
-    panel.append(stats, labelled, row);
+    panel.append(labelled, row, stats);
     return panel;
   }
 
   /** Lines of the linked code that some step is about become buttons to that step. */
   #linkCode(code: HTMLElement) {
+    this.#codeWindow = code.querySelector('pre') ?? undefined;
+    this.#codeWindow?.classList.add('blk-scroll');
     // `line:` means the number printed beside the line, so `startLineNumber=40` and the unnumbered
     // summary row of a `collapse={...}` section work as they read. Without line numbers, count from 1.
     const lines = [...code.querySelectorAll<HTMLElement>('.ec-line')];
@@ -512,7 +596,7 @@ class PwnMemory extends HTMLElement {
       node.classList.add('mv-line-link');
       node.title = 'กดเพื่อดู memory ตอนถึงบรรทัดนี้';
       // A line inside a `collapse={...}` section would light up unseen.
-      const folded = node.closest('details');
+      const folded = node.closest<HTMLDetailsElement>('details.ec-section');
       if (folded) folded.open = true;
       node.addEventListener('click', () => {
         // Dragging across a line to copy it ends in a click too.
@@ -529,24 +613,48 @@ class PwnMemory extends HTMLElement {
    */
   #reserve() {
     const d = this.#diagram;
-    const parts = [this.#caption, ...(this.#entry ? [this.#entry.stats] : []), ...this.#stage.querySelectorAll<HTMLElement>('.mv-group')];
-    for (const part of parts) part.style.minHeight = '';
+    const parts = [...this.#stage.querySelectorAll<HTMLElement>('.mv-group')];
+    if (!d.input) parts.push(this.#caption);
     this.classList.add('mv-measuring');
+    for (const part of parts) part.style.minHeight = '';
     this.#width = this.#stage.clientWidth;
     this.#slot = Math.max(0, ...[...this.#chips.values()].map((c) => c.offsetWidth)) + 6;
     this.style.setProperty('--slot', `${this.#slot}px`);
 
+    // Only a side panel can move the controls. Stack its possible contents in a single grid
+    // slot to measure them together, without forcing a layout on every hover.
+    const sizes = el('div', 'mv-sizes');
+    const beside = getComputedStyle(this.#inspect).gridColumnStart !== 'auto';
+    const seen = new Set<string>();
     const tallest = parts.map(() => 0);
-    const measure = () => parts.forEach((part, k) => (tallest[k] = Math.max(tallest[k], part.offsetHeight)));
-    if (d.input) this.#reserveEntry(d.input, measure);
-    else {
-      d.states.forEach((state, i) => {
-        for (const [id, view] of this.#cells) view.root.toggleAttribute('data-hidden', state.cells.get(id)!.hidden);
-        this.#say(d.captions[i]);
-        measure();
-      });
-    }
+    const measure = (state: State, before: State | undefined, caption: string) => {
+      this.#paint(state, before);
+      if (!d.input) this.#say(caption);
+      parts.forEach((part, k) => (tallest[k] = Math.max(tallest[k], Math.ceil(part.getBoundingClientRect().height))));
+      if (!beside || (!d.input && d.states.length === 1)) return;
+      for (const [id, cell] of state.cells) {
+        if (cell.hidden) continue;
+        const old = before?.cells.get(id);
+        const key = JSON.stringify([id, valueOf(cell), old && !old.hidden && valueOf(old), state.arrows.get(id)?.to]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const panel = el('div', 'blk-insp');
+        panel.append(...details(id, state, before, !!d.input));
+        sizes.append(panel);
+      }
+    };
+    if (d.input) {
+      const base = d.states[0];
+      measure(base, undefined, '');
+      measure(this.#pour('A'.repeat(Number(this.#entry!.slider.max))), base, '');
+    } else d.states.forEach((state, i) => measure(state, d.states[i - 1], d.captions[i]));
     parts.forEach((part, k) => (part.style.minHeight = `${tallest[k]}px`));
+    this.#inspect.style.minHeight = '';
+    if (sizes.childElementCount) {
+      this.#inspect.after(sizes);
+      this.#inspect.style.minHeight = `${Math.ceil(sizes.getBoundingClientRect().height)}px`;
+      sizes.remove();
+    }
 
     this.#show(this.#step, false);
     // Flush the styles before transitions come back, or the last measured state would animate away.
@@ -554,34 +662,7 @@ class PwnMemory extends HTMLElement {
     this.classList.remove('mv-measuring');
   }
 
-  /**
-   * A playground changes while the reader types, and the field must stay under their fingers.
-   * A cell is widest either as it was written or as bytes, so it keeps the wider of the two;
-   * the numbers and the caption get the height of their longest text.
-   */
-  #reserveEntry(input: Input, measure: () => void) {
-    const views = input.cells.map((cell) => this.#cells.get(cell.label)!);
-    for (const { value, ascii } of views) value.style.minWidth = ascii.style.minWidth = '';
-    const [stop] = STOPS[input.via];
-    const most = 'A'.repeat(Number(this.#entry!.slider.max)) + (stop === undefined ? '' : `${inputText(Uint8Array.of(stop))}A`);
-    const [bare, full] = ['', most].map((text) => {
-      this.#paint(this.#pour(text), undefined);
-      return views.map(({ value, ascii }) => [value.offsetWidth, ascii.offsetWidth]);
-    });
-    views.forEach(({ value, ascii }, k) => {
-      value.style.minWidth = `${Math.max(bare[k][0], full[k][0])}px`;
-      ascii.style.minWidth = `${Math.max(bare[k][1], full[k][1])}px`;
-    });
-    // The numbers now show their longest text; the caption goes through every message it can hold.
-    this.#say(this.#diagram.captions[0]);
-    measure();
-    for (const rule of input.rules) {
-      this.#say(rule.message, rule.color);
-      measure();
-    }
-  }
-
-  /** While cells unfold or fold away their neighbours move; keep chips and brackets on them until it settles. */
+  /** While cells unfold or fold away their neighbours move; keep chips and arrows on them until it settles. */
   #follow() {
     cancelAnimationFrame(this.#following);
     const until = performance.now() + 450;
@@ -593,24 +674,19 @@ class PwnMemory extends HTMLElement {
   }
 
   #select(id: string) {
+    if (id === this.#selected) return;
     this.#selected = id;
     this.#describe();
   }
 
-  /** The line under the diagram: details of the chosen cell, the way a debugger would print them. */
   #describe() {
-    for (const [id, view] of this.#cells) view.root.toggleAttribute('data-selected', id === this.#selected);
-    const cell = this.#state.cells.get(this.#selected);
-    if (!cell || cell.hidden) {
-      this.#inspect.replaceChildren(el('span', 'mv-hint', 'ชี้หรือแตะที่ช่องเพื่อดูรายละเอียด'));
-      return;
+    for (const [id, view] of this.#cells) {
+      const selected = id === this.#selected;
+      view.root.toggleAttribute('data-selected', selected);
+      if (view.under) view.value.toggleAttribute('data-selected', selected);
     }
-    const before = this.#before?.cells.get(this.#selected);
-    const facts = decode(cell);
-    if (before && !before.hidden && valueOf(before) !== valueOf(cell)) facts.push(`${this.#live ? 'ค่าเดิม' : 'ก่อนขั้นนี้'}: ${valueOf(before)}`);
-    const arrow = this.#state.arrows.get(this.#selected);
-    if (arrow) facts.push(`ชี้ไปที่ ${arrow.to}`);
-    this.#inspect.replaceChildren(el('b', '', this.#selected), ...facts.map((fact) => el('span', '', fact)));
+    this.#inspect.toggleAttribute('data-empty', !this.#selected);
+    if (this.#selected) this.#inspect.replaceChildren(...details(this.#selected, this.#state, this.#before, !!this.#entry));
   }
 
   #toggle() {
@@ -634,6 +710,9 @@ class PwnMemory extends HTMLElement {
   #syncControls() {
     const d = this.#diagram;
     const last = d.states.length - 1;
+    if ((this.#step === 0 && this.#prev === document.activeElement) || (this.#step === last && this.#next === document.activeElement)) {
+      this.focus({ preventScroll: true });
+    }
     this.#prev.disabled = this.#step === 0;
     this.#next.disabled = this.#step === last;
     this.#play.textContent = this.#timer ? '⏸ หยุด' : this.#step === last ? '↺ เล่นใหม่' : '▶ เล่น';
@@ -692,34 +771,49 @@ class PwnMemory extends HTMLElement {
     return { ...base, cells };
   }
 
-  /** Put a state's values into the cells. Returns the tokens whose text changed, in reading order. */
+  /** Put a state's values into the cells. Keep the first visible cell and the first write
+   * for the inspector, and the changed tokens in reading order for the animation. */
   #paint(state: State, before: State | undefined) {
     const changed: HTMLElement[] = [];
+    let firstVisible = '';
+    let firstWrite = '';
     for (const [id, view] of this.#cells) {
       const cell = state.cells.get(id)!;
       const shown = cell.tokens.map((t) => `${t.text}#${t.color}${t.nul ? '!' : ''}`).join(' ');
       if (shown !== view.shown) {
+        const previous = view.texts;
+        view.texts = cell.tokens.map((t) => t.text);
+        const chars = ascii(view.texts);
         view.value.replaceChildren(
           ...cell.tokens.map((token, i) => {
             const box = el('span', 'mv-tok');
             box.dataset.color = token.color;
             box.toggleAttribute('data-nul', token.nul === true);
             box.append(el('span', 'mv-t', token.text));
-            if (token.text !== view.texts[i]) changed.push(box);
+            if (view.under && chars) box.dataset.char = chars[i];
+            if (token.text !== previous[i]) changed.push(box);
             return box;
           }),
         );
-        view.texts = cell.tokens.map((t) => t.text);
         view.shown = shown;
+        view.ascii.textContent = chars;
+        if (view.under) view.root.style.flexGrow = String(Math.max(1, view.texts.length));
       }
-      view.ascii.textContent = ascii(view.texts);
-      view.note.textContent = cell.note;
-      view.root.dataset.color = cell.color;
+      if (view.note.textContent !== cell.note) view.note.textContent = cell.note;
+      if (view.under) view.value.dataset.hue = view.hue;
+      else {
+        view.root.dataset.color = cell.color;
+        view.root.dataset.hue = cell.color ? '' : view.hue;
+      }
       view.root.toggleAttribute('data-hidden', cell.hidden);
       const old = before?.cells.get(id);
-      view.root.toggleAttribute('data-changed', Boolean(old) && !cell.hidden && (old!.hidden || valueOf(old!) !== valueOf(cell)));
+      const written = !!old && !cell.hidden && (old.hidden || valueOf(old) !== valueOf(cell));
+      if (!cell.hidden) firstVisible ||= id;
+      if (written) firstWrite ||= id;
+      view.root.toggleAttribute('data-changed', written);
+      if (view.under) view.value.toggleAttribute('data-changed', written);
     }
-    return changed;
+    return { changed, firstVisible, firstWrite };
   }
 
   #show(step: number, animate: boolean) {
@@ -732,23 +826,47 @@ class PwnMemory extends HTMLElement {
     // Tokens whose text changed appear one after another, in reading order: that is what makes
     // an overflow look like it pours from one cell into the next. In a playground the bytes the
     // input did not reach change only their form (0x… into bytes); those stay still.
-    const changed = this.#paint(state, this.#before).filter((box) => !d.input || box.dataset.color);
-    if (animate) {
-      const gap = Math.min(90, 900 / changed.length);
-      changed.forEach((box, i) => {
+    const { changed, firstVisible, firstWrite } = this.#paint(state, this.#before);
+    if (animate && changed.length) {
+      const tokens = d.input ? changed.filter((box) => box.dataset.color) : changed;
+      const gap = Math.min(90, 900 / tokens.length);
+      tokens.forEach((box, i) => {
         box.style.setProperty('--mv-delay', `${Math.round(i * gap)}ms`);
         box.classList.add('mv-changed');
       });
     }
 
-    for (const [number, line] of this.#codeLines) line.classList.toggle('mv-line-on', state.lines.includes(number));
+    let first: HTMLElement | undefined;
+    let last: HTMLElement | undefined;
+    for (const [number, line] of this.#codeLines) {
+      if (line.classList.toggle('mv-line-on', state.lines.includes(number))) {
+        first ??= line;
+        last = line;
+      }
+    }
+    // Move only the code window, never the article. Keep a short range together and
+    // leave a whole number of context lines above it, so neither edge cuts a line.
+    const code = this.#codeWindow;
+    if (code && first && last && code.scrollHeight > code.clientHeight) {
+      const rect = first.getBoundingClientRect();
+      const height = last.getBoundingClientRect().bottom - rect.top;
+      const room = Math.max(0, code.clientHeight - height);
+      const context = rect.height ? Math.round(room / (2 * rect.height)) : 0;
+      code.scrollTop += rect.top - code.getBoundingClientRect().top - context * rect.height;
+    }
     const rule = d.input?.rules[this.#verdict];
     this.#say(rule?.message ?? d.captions[step], rule?.color);
     this.#syncControls();
     this.#keepRoving();
+    // A keyboard reader keeps the focused cell. Otherwise follow the first write, falling
+    // back to a visible selection (or the first visible row on the initial step).
+    const focused = this.#cells.get(this.#roving)?.root === document.activeElement;
+    if (focused) this.#selected = this.#roving;
+    else if (animate && firstWrite) this.#selected = firstWrite;
+    else if (!this.#selected || state.cells.get(this.#selected)?.hidden) this.#selected = firstWrite || firstVisible;
     this.#describe();
     this.#place(animate);
-    if (animate && folding) this.#follow();
+    if (animate && folding && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.#follow();
     if (window.parent !== window) sessionStorage.setItem(this.#memoryKey, String(step));
   }
 
@@ -759,7 +877,7 @@ class PwnMemory extends HTMLElement {
     this.#stage.toggleAttribute('data-more-end', scrollLeft + clientWidth < scrollWidth - 1);
   }
 
-  /** Put pointer chips beside (rows) or under (bytes) their cell, frames beside their rows, and arrows between their cells. */
+  /** Put pointer chips beside or under their cell and arrows between cells. The grid positions frames. */
   #place(animate: boolean) {
     this.#cue();
     const state = this.#state;
@@ -777,24 +895,15 @@ class PwnMemory extends HTMLElement {
       if (!view || !target) continue;
       const slot = taken.get(target) ?? 0;
       taken.set(target, slot + 1);
-      chip.textContent = view.under ? `↑ ${name}` : `${name} →`;
+      chip.toggleAttribute('data-under', view.under);
       const anchor = view.root.getBoundingClientRect();
       // On a narrow screen a row's note sits under its value; the chip stays level with the value.
       const level = view.value.getBoundingClientRect();
-      const x = view.under ? anchor.left : anchor.left - slot * this.#slot - chip.offsetWidth - 6;
+      const x = view.under ? anchor.left + (anchor.width - chip.offsetWidth) / 2 : anchor.left - slot * this.#slot - chip.offsetWidth - 6;
       // Under byte boxes the arrows come first, then the chips.
       const y = view.under ? anchor.bottom + view.room + 4 + slot * (chip.offsetHeight + 3) : level.top + (level.height - chip.offsetHeight) / 2;
       chip.style.transition = animate ? '' : 'none';
       chip.style.transform = toStage(x, y);
-    }
-
-    for (const { frame, node, offset } of this.#frames) {
-      const from = this.#cells.get(frame.from)!.root;
-      const a = from.getBoundingClientRect();
-      const b = this.#cells.get(frame.to)!.root.getBoundingClientRect();
-      const frameTop = Math.min(a.top, b.top);
-      node.style.height = `${Math.round(Math.max(a.bottom, b.bottom) - frameTop)}px`;
-      node.style.transform = toStage(from.parentElement!.getBoundingClientRect().right + offset, frameTop);
     }
 
     /**

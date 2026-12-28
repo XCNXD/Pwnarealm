@@ -15,6 +15,8 @@ interface Props {
   banner?: boolean;
   /** Lesson reading page: no banner, no padded main wrapper, quieter palette. */
   reader?: boolean;
+  /** A post: a wider page, so its large blocks have room beside the outline. */
+  wide?: boolean;
   /** A page search engines should leave out (404): no canonical either. */
   noindex?: boolean;
   /** Posts and lessons: `og:type=article` with its dates, and schema.org data with the way down to the page. */
@@ -29,7 +31,7 @@ interface Props {
   };
 }
 
-const { title, description = site.description, image, banner = false, reader = false, noindex = false, article } = Astro.props;
+const { title, description = site.description, image, banner = false, reader = false, wide = false, noindex = false, article } = Astro.props;
 const fullTitle = title ? `${title} | ${site.title}` : `${site.title} | ${site.tagline}`;
 const absolute = (path: string) => new URL(path, Astro.site).href;
 const canonical = absolute(Astro.url.pathname);
@@ -195,7 +197,7 @@ const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@graph': stru
           </header>
         )
       }
-      <main id="main" tabindex="-1" class:list={[!reader && 'mx-auto max-w-6xl px-4 pb-16', !banner && !reader && 'pt-8']}>
+      <main id="main" tabindex="-1" class:list={[!reader && ['mx-auto px-4 pb-16', wide ? 'max-w-[80rem]' : 'max-w-6xl'], !banner && !reader && 'pt-8']}>
         <slot />
       </main>
       <Footer />
@@ -208,6 +210,8 @@ const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@graph': stru
       import '../scripts/vmmap';
       import '../scripts/practice';
       import '../scripts/bits';
+      import '../scripts/graph';
+      import '../scripts/heap';
     </script>
   </body>
 </html>
