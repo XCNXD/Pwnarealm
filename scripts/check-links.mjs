@@ -42,18 +42,19 @@ const URL_ATTRS = {
   track: ['src'],
 };
 
-// A memory diagram is built in the browser from the text in its <pre> (src/lib/blocks/memory.ts).
-const DIAGRAM = new RegExp(String.raw`<pwn-memory\b${ATTRS}>\s*<pre\b${ATTRS}>([\s\S]*?)</pre>`, 'g');
+// The browser draws the steps of a diagram from its text: a memory diagram keeps it in its <pre>
+// (src/lib/blocks/memory.ts), a heap in `data-source` (src/lib/blocks/heap.ts).
+const DIAGRAM = new RegExp(String.raw`<pwn-memory\b${ATTRS}>\s*<pre\b${ATTRS}>([\s\S]*?)</pre>|<pwn-heap\b[^>]*?\sdata-source="([^"]*)"`, 'g');
 
 /**
  * The diagrams of a page that links can play: id -> its last step. `[text](#bof:3)` is such a link
- * (linkedStep in src/scripts/memory-viz.ts); no element has that id. A diagram starts at step 0,
- * each `---` line adds one, and its `id:` line comes before the first of them.
+ * (linkedStep in src/scripts/memory-viz.ts and heap.ts); no element has that id. A diagram starts at
+ * step 0, each `---` line adds one, and its `id:` line comes before the first of them.
  */
 function diagramsOf(html) {
   const diagrams = new Map();
-  for (const [, source] of html.matchAll(DIAGRAM)) {
-    const lines = decode(source).split(/\r?\n/).map((line) => line.trim());
+  for (const [, memory, heap] of html.matchAll(DIAGRAM)) {
+    const lines = decode(memory ?? heap).split(/\r?\n/).map((line) => line.trim());
     const steps = lines.filter((line) => /^-{3,}/.test(line)).length;
     const header = lines.slice(0, steps > 0 ? lines.findIndex((line) => /^-{3,}/.test(line)) : undefined);
     const id = header.map((line) => /^id:\s*([a-z][\w-]*)$/i.exec(line)?.[1]).find(Boolean);
@@ -150,7 +151,7 @@ for (const [file, { refs }] of pages) {
     if (ids.has(anchor)) continue;
     const [, diagram, step] = STEP_LINK.exec(anchor) ?? [];
     if (!diagram) broken.push([file, ref, `ไม่มี id "${anchor}" ในหน้าปลายทาง`]);
-    else if (!diagrams.has(diagram)) broken.push([file, ref, `ไม่มี memory diagram ที่มี id: ${diagram} ในหน้าปลายทาง`]);
+    else if (!diagrams.has(diagram)) broken.push([file, ref, `ไม่มีภาพ memory หรือ heap ที่มี id: ${diagram} ในหน้าปลายทาง`]);
     else if (Number(step) > diagrams.get(diagram)) {
       broken.push([file, ref, `diagram "${diagram}" มีแค่ขั้น 0 ถึง ${diagrams.get(diagram)}`]);
     }
