@@ -212,6 +212,13 @@ const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@graph': stru
       import '../scripts/bits';
       import '../scripts/graph';
       import '../scripts/heap';
+
+      // In the editor's preview, saved content does not reload the page: the editor repaints what changed
+      // (src/admin/live-preview.ts). A change to the site's code names its file, and still reloads.
+      if (window.parent !== window)
+        import.meta.hot?.on('vite:beforeFullReload', (payload) => {
+          if (!payload.triggeredBy) payload.path = '/__painted-by-the-editor.html';
+        });
     </script>
   </body>
 </html>

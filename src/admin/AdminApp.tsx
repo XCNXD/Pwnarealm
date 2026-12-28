@@ -49,6 +49,7 @@ import { GlossaryPanel } from './Glossary';
 import { MediaPanel, SectionsPanel, SettingsPanel } from './Panels';
 import { ProblemsPanel, PublishDialog } from './Publish';
 import { MEMORY_TEMPLATE, type BlockTemplate } from './templates';
+import { LivePreview, readPage } from './live-preview';
 import { MediaPicker, UploadDialog, type Uploaded, type UploadRequest } from './Uploads';
 import {
   api,
@@ -164,10 +165,14 @@ type PickImage = (then: (url: string) => void) => void;
  * App
  * ------------------------------------------------------------------------- */
 
+/** Sent to this window when content changed on disk, by a save here or by another program. */
+const CONTENT_CHANGED = 'admin:content-changed';
+
 // Saving a file makes the dev server reload every open page, which would drop the caret here.
 // Vite's client skips a reload aimed at another page's .html path, so aim it elsewhere.
 import.meta.hot?.on('vite:beforeFullReload', (payload) => {
   payload.path = '/__not-the-editor.html';
+  window.dispatchEvent(new Event(CONTENT_CHANGED));
 });
 
 export default function AdminApp() {
@@ -206,6 +211,8 @@ export default function AdminApp() {
   const [focus, setFocus] = useState<Problem | null>(null);
   const latest = useRef(current);
   latest.current = current;
+  const unsavedText = useRef(dirty);
+  unsavedText.current = dirty;
   // The rev each file had when the editor last read or wrote it. The server refuses a write that quotes an older one.
   const revs = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -213,6 +220,9 @@ export default function AdminApp() {
   const toastTimer = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  /** The article in the preview page, once that page has loaded. */
+  const preview = useRef<LivePreview | null>(null);
+  /** The last render of unsaved text. */
   const live = useRef<{ url: string; title: string; html: string } | null>(null);
   const scroll = useRef({ url: '', y: 0 });
 
@@ -350,14 +360,11 @@ export default function AdminApp() {
 
   // Put the last live render into the preview page, if it still shows the entry it was made for.
   const paint = useCallback(() => {
-    const doc = frame.current?.contentDocument;
+    const page = preview.current;
     const now = live.current;
-    if (!doc || !now || doc.location.pathname !== now.url) return;
-    // The article body is the only element both layouts mark for the search index.
-    const body = doc.querySelector('[data-pagefind-body]');
-    const title = doc.querySelector('h1');
-    if (body) body.innerHTML = now.html;
-    if (title) title.textContent = now.title;
+    if (!page || !now || page.doc !== frame.current?.contentDocument || page.doc.location.pathname !== now.url) return;
+    page.paint(now.html);
+    page.title(now.title);
   }, []);
 
   // Live preview: render unsaved text with the site's own Markdown pipeline while typing.
@@ -386,15 +393,41 @@ export default function AdminApp() {
     };
   }, [dirty, showPreview, previewUrl, previewPath, previewBody, previewFrontmatter, isRaw, paint]);
 
-  // The dev server reloads the preview after each save; keep its place and any newer unsaved text.
-  const onPreviewLoad = () => {
+  // After a reload the preview keeps its place and any newer unsaved text.
+  const onPreviewLoad = async () => {
     const win = frame.current?.contentWindow;
     if (!win || !previewUrl) return;
-    if (scroll.current.url === previewUrl) win.scrollTo(0, scroll.current.y);
+    // Not smoothly, as the site's own scrolling is: the way there would be remembered as the place. For the same reason the browser must not try too.
+    win.history.scrollRestoration = 'manual';
+    if (scroll.current.url === previewUrl) win.scrollTo({ top: scroll.current.y, behavior: 'instant' });
     else scroll.current = { url: previewUrl, y: 0 };
     win.addEventListener('scroll', () => (scroll.current.y = win.scrollY), { passive: true });
+    preview.current = null;
+    const doc = win.document;
+    // Without the page's source (it was moved or deleted) there is nothing to compare new text with.
+    const source = await readPage(previewUrl).catch(() => null);
+    if (!source || frame.current?.contentDocument !== doc) return;
+    preview.current = new LivePreview(doc, source);
     paint();
   };
+
+  // Saved content does not reload the preview (src/layouts/Base.astro). The article is painted already;
+  // what is around it, such as the date and the number of words, follows from here.
+  useEffect(() => {
+    if (!previewUrl) return;
+    const onChange = async () => {
+      const page = preview.current;
+      const source = page && (await readPage(previewUrl).catch(() => null));
+      if (!source || preview.current !== page) return;
+      page.around(source);
+      // Nothing unsaved: what is on disk is the newest text, whoever wrote it.
+      if (unsavedText.current) return paint();
+      live.current = null;
+      page.paint(source.body.innerHTML);
+    };
+    window.addEventListener(CONTENT_CHANGED, onChange);
+    return () => window.removeEventListener(CONTENT_CHANGED, onChange);
+  }, [previewUrl, paint]);
 
   // Broken links and missing images, rechecked a moment after typing stops.
   const checkedPath = current?.path;
